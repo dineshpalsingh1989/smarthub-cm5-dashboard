@@ -37,6 +37,7 @@
 | 🛟 | Network reset: hold USER 15 s | USER button |
 | 🌐 | Internet sharing for hotspot devices, off by default | Safety options |
 | 🔒 | No terminal (SSH) for hotspot devices, other websites blocked | Automatic |
+| 🧱 | Beaver IoT / MQTT never on the hotspot IP: only on your Ethernet/WiFi IP | Automatic |
 | ✅ | Automatic tests on every GitHub update | GitHub Actions |
 
 ### 1 · A new dashboard: overview tiles and three tabs
@@ -116,7 +117,7 @@ How the button works now:
   3. Plug the pendrive into any SmartHub USB port, then press **Devices → Beaver IoT → Install from USB pendrive**. The pendrive is mounted read-only and unmounted afterwards.
 
   The file is the official `milesight/beaver-iot` arm64 image, unchanged ([MIT licensed](https://github.com/Milesight-IoT/beaver-iot)), rebuilt by a GitHub Action. To make it yourself instead: `docker pull --platform linux/arm64 milesight/beaver-iot` then `docker save milesight/beaver-iot -o beaver-iot.tar`.
-- Beaver IoT runs with `--restart unless-stopped`, data in `/var/lib/beaver-iot`, MQTT on 1883. Its web page is on port **80**, or **9080** if this dashboard already uses port 80. Open it from your LAN at the SmartHub's Ethernet IP.
+- Beaver IoT runs with `--restart unless-stopped`, data in `/var/lib/beaver-iot`, MQTT on 1883. Its web page is on port **80**, or **9080** if this dashboard already uses port 80. Open it from your LAN at the SmartHub's Ethernet/WiFi IP (DHCP or fixed). It is never reachable on the hotspot IP `192.168.4.1`, so Beaver and its MQTT broker only ever use your network IP.
 
 ### See it
 
@@ -141,6 +142,7 @@ How the button works now:
 | Hotspot turns off by itself when nobody is connected | ❌ | ✅ |
 | Network reset: hold USER 15 s | ❌ | ✅ |
 | SSH blocked for hotspot devices, other websites blocked | ❌ | ✅ |
+| Beaver IoT / MQTT / Docker apps blocked on the hotspot IP `192.168.4.1` | ❌ | ✅ |
 | Internet sharing for hotspot devices | Always on | Switch, off by default |
 | Internet check + Beaver IoT install (internet or USB pendrive) | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
@@ -151,6 +153,7 @@ How the button works now:
 - **RTC battery voltage and HDMI monitor status.** These depend on Raspberry Pi OS reporting them. If it doesn't, the rows show *unknown*.
 - **Port open/close** when the hotspot turns on and off.
 - **Internet switch and SSH block.** That phones get no internet with the switch off, and that SSH from `192.168.4.x` is refused.
+- **Beaver IoT / MQTT block.** With the hotspot on, `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer from a phone, while the dashboard and Beaver on the LAN IP still work.
 - **Auto-off and the 15 s network reset.** Auto-off counts connected phones with `iw` (part of Raspberry Pi OS). If `iw` is missing, the hotspot never turns off by itself.
 
 Please report anything odd on [GitHub Issues](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues).
