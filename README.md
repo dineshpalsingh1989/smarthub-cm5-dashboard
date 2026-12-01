@@ -93,6 +93,7 @@ How the button works now:
 <p align="center"><img src="docs/v2-lock.svg" alt="Hotspot devices get the dashboard only: SSH blocked, other websites blocked, internet sharing off" width="760"></p>
 
 - **No terminal for hotspot devices.** The installer blocks SSH logins from the hotspot (`192.168.4.x`). Hotspot devices can only use the dashboard. SSH from your normal network keeps working.
+- **Hotspot devices only see the dashboard.** While the hotspot is on, `192.168.4.1` answers only on the dashboard port. Beaver IoT, its MQTT broker (1883) and any other app or Docker container on the SmartHub are blocked for hotspot devices, so nothing connects to them through `192.168.4.1`. They keep working on the Ethernet/WiFi address you set (DHCP or fixed IP).
 - **Other websites can't use the dashboard.** A web page open on the phone, even one loaded over mobile data, can't send settings to the SmartHub. The dashboard only accepts its own page (checks the address, `Origin` and JSON-only requests).
 - **No stuck connections.** Requests are limited to 4 KB, and a device that goes silent for 10 seconds is disconnected.
 - **Safer network changes.** A new Ethernet/WiFi profile is saved before the old one is removed, so if NetworkManager rejects it, your old settings stay.

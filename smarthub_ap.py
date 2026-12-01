@@ -215,12 +215,34 @@ def web(on):  # open the dashboard port only while the AP is up; close it (free 
         print("Dashboard closed, port %d is free" % PORT, flush=True)
 
 
+def fw_rules():  # hotspot devices may only reach the dashboard + DHCP/DNS, not Beaver IoT, MQTT or other apps
+    return [["INPUT", "-i", "wlan0", "-p", "tcp", "-m", "multiport", "!", "--dports", "%d,53" % PORT],
+            ["INPUT", "-i", "wlan0", "-p", "udp", "-m", "multiport", "!", "--dports", "53,67"],
+            ["DOCKER-USER", "-i", "wlan0", "-m", "conntrack", "--ctstate", "DNAT"]]  # docker -p ports skip INPUT
+
+
+def firewall(on):  # only while the AP is up: in WiFi client mode wlan0 is the user's normal network
+    for cmd in ("iptables", "ip6tables"):
+        for r in fw_rules():
+            rule = r + ["-m", "comment", "--comment", "smarthub-ap", "-j", "DROP"]
+            try:
+                while not subprocess.run([cmd, "-D", *rule], capture_output=True, timeout=10).returncode:
+                    pass  # remove every copy, also ones left by a crash
+                if on:  # fails quietly if Docker (DOCKER-USER chain) is not installed
+                    subprocess.run([cmd, "-I", *rule], capture_output=True, timeout=10)
+            except (OSError, subprocess.TimeoutExpired) as e:  # no iptables = no Docker; nothing to protect
+                print("Firewall:", cmd, e, flush=True)
+                break
+
+
 def ap_watch(led):  # LED0 + web server follow the real AP state, whatever changed it (button, dashboard, WiFi)
     up, idle, n = False, None, 0
+    firewall(False)  # clear rules a crash left behind while the AP was on
     while True:
         on = wlan0_is_ap()
         if on != up:
             led.blink(0.5, 0.5) if on else led.off()
+            firewall(on)
             web(on)
             up, idle = on, None
         n += 1
@@ -787,6 +809,7 @@ load();sysload();setInterval(()=>{if(!document.hidden)load()},10000);  // no pol
 
 def selftest():
     assert ipv4_args({"mode": "dhcp"}) == ["ipv4.method", "auto"]
+    assert fw_rules()[0][-1] == "%d,53" % PORT and all(r[1:3] == ["-i", "wlan0"] for r in fw_rules())
     assert ipv4_args({"mode": "static", "ip": "192.168.1.50", "gateway": "192.168.1.1", "dns": "8.8.8.8, 1.1.1.1"}) == \
         ["ipv4.method", "manual", "ipv4.addresses", "192.168.1.50/24", "ipv4.gateway", "192.168.1.1", "ipv4.dns", "8.8.8.8,1.1.1.1"]
     for bad in ("999.1.1.1", "abc", "1.2.3.4/40", ""):
