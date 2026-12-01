@@ -41,6 +41,7 @@
 | 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
 | 👁 | Show/Hide button on password boxes | Network tab |
 | 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
+| 📦 | Installer asks "Install Beaver IoT now? [y/N]" if it's missing | Install |
 | ✅ | Automatic tests on every GitHub update | GitHub Actions |
 
 ### 1 · A new dashboard: overview tiles and three tabs
@@ -236,6 +237,21 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --force
   ```
 - Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open, for example `http://192.168.4.1:8080`. **Write it down.**
+
+**Beaver IoT (V2.0 beta installer).** After the dashboard is installed, the installer checks for Beaver IoT:
+
+- Already installed: `[OK] Beaver IoT already installed`. Nothing changes.
+- Not installed: it asks
+  ```
+  Beaver IoT is not installed. Install it now? [y/N]
+  ```
+  Press **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Press **Enter** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
+- Docker not installed: the Beaver step is skipped.
+- Without being asked, for example in a script: add `--beaver` (install it) or `--no-beaver` (skip it):
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash -s -- --beaver
+  ```
+- Beaver uses the same settings as the dashboard's Install button: web page on port **9080** (or **80** if the dashboard is on another port), MQTT on **1883**, data in `/var/lib/beaver-iot`. Open it at the SmartHub's LAN IP, never `192.168.4.1`.
 
 <details>
 <summary><b>No internet on the SmartHub? Install from the download package</b></summary>

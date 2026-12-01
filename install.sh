@@ -2,6 +2,7 @@
 # IRIV SmartHub CM5 - AP dashboard installer / updater. Same command installs or updates:
 #   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash
 # A failed board check asks "Skip this check?". Non-interactive: ... | sudo bash -s -- --force
+# Asks to install Beaver IoT if it's missing. Non-interactive: --beaver (install it) / --no-beaver
 set -euo pipefail
 REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta
 DIR=/opt/smarthub
@@ -9,7 +10,9 @@ DIR=/opt/smarthub
 ok()   { echo "  [OK]   $*"; }
 info() { echo "  [INFO] $*"; }
 fail() { echo "  [FAIL] $*"; echo "Aborted - nothing was changed."; exit 1; }  # only used before step 3
-FORCE=0; SKIPPED=0
+FORCE=0; SKIPPED=0; BEAVER=ask
+BEAVER_IMAGE=milesight/beaver-iot
+BEAVER_TAR=https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/download/beaver-iot-usb/beaver-iot.tar.gz
 
 ask_skip() {  # hardware/board check failed: let the user decide (or --force) instead of hard abort
   echo "  [FAIL] $*"
@@ -23,11 +26,41 @@ ask_skip() {  # hardware/board check failed: let the user decide (or --force) in
   SKIPPED=1
 }
 
+beaver() {  # step 4: never fails the install - the dashboard is already running
+  local bport=$1 a=""
+  echo "== 4/4 Beaver IoT =="
+  command -v docker >/dev/null || { info "Docker not installed - Beaver IoT needs Docker, skipped"; return 0; }
+  if docker ps -a --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -Eq "^beaver-iot | $BEAVER_IMAGE"; then
+    ok "Beaver IoT already installed"; return 0
+  fi
+  if [ "$BEAVER" = ask ] && (exec </dev/tty) 2>/dev/null; then
+    read -r -p "         Beaver IoT is not installed. Install it now? [y/N] " a </dev/tty || a=""
+    [[ $a == [yY]* ]] && BEAVER=yes
+  fi
+  [ "$BEAVER" = yes ] || { info "Beaver IoT not installed (you can install it later from the dashboard: Devices tab)"; return 0; }
+  info "Downloading Beaver IoT (about 550 MB, a few minutes)..."
+  if ! docker pull "$BEAVER_IMAGE"; then  # Docker Hub blocked/slow: same image from our GitHub release
+    info "Docker Hub failed - trying the GitHub copy"
+    curl -fL "$BEAVER_TAR" -o "$tmp/beaver-iot.tar.gz" && docker load -i "$tmp/beaver-iot.tar.gz" \
+      || { info "Beaver IoT download failed - check internet, or install it later from the dashboard (USB pendrive)"; return 0; }
+  fi
+  # same settings as the dashboard's Install button, so the dashboard recognises it
+  if docker run -d --name beaver-iot --restart unless-stopped -v /var/lib/beaver-iot:/root \
+       -p "$bport:80" -p 1883:1883 "$BEAVER_IMAGE" >/dev/null; then
+    ok "Beaver IoT running: http://<SmartHub LAN IP>$([ "$bport" = 80 ] || echo ":$bport"), MQTT port 1883"
+  else
+    info "Beaver IoT could not start (port $bport or 1883 in use?) - see: docker logs beaver-iot"
+  fi
+}
+
 main() {  # wrapped so a half-downloaded script never runs
-  [ "${1:-}" = "--force" ] && FORCE=1
+  local arg
+  for arg in "$@"; do
+    case $arg in --force) FORCE=1 ;; --beaver) BEAVER=yes ;; --no-beaver) BEAVER=no ;; esac
+  done
   [ "$(id -u)" = 0 ] || { echo "Run with sudo:  curl -fsSL $REPO/install.sh | sudo bash"; exit 1; }
 
-  echo "== 1/3 Checking device (nothing is changed yet) =="
+  echo "== 1/4 Checking device (nothing is changed yet) =="
   local model
   model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null || true)
   [[ $model == *"Compute Module 5"* ]] && ok "$model" || ask_skip "Not a Compute Module 5 ($model)"
@@ -59,10 +92,10 @@ main() {  # wrapped so a half-downloaded script never runs
   trap "rm -rf '$tmp'" EXIT
   local src; src=$(dirname "${BASH_SOURCE[0]:-}")  # empty when piped from curl
   if [ -n "${BASH_SOURCE[0]:-}" ] && [ -f "$src/smarthub_ap.py" ] && [ -f "$src/logo.webp" ]; then
-    echo "== 2/3 Using files from downloaded package ($src) =="
+    echo "== 2/4 Using files from downloaded package ($src) =="
     cp "$src/smarthub_ap.py" "$src/logo.webp" "$tmp/"
   else
-    echo "== 2/3 Downloading =="
+    echo "== 2/4 Downloading =="
     for f in smarthub_ap.py logo.webp; do
       curl -fsSL "$REPO/$f" -o "$tmp/$f" || fail "Download of $f failed - check internet"
     done
@@ -70,7 +103,7 @@ main() {  # wrapped so a half-downloaded script never runs
   python3 "$tmp/smarthub_ap.py" test >/dev/null || fail "Downloaded code failed its self-test"
   ok "$(grep -o 'Dashboard V[0-9.a-z-]*' "$tmp/smarthub_ap.py") self-tested"
 
-  echo "== 3/3 Installing =="
+  echo "== 3/4 Installing =="
   systemctl stop smarthub-ap 2>/dev/null || true  # so our own old copy doesn't count as "port 80 busy"
   local port
   for port in 80 8080 8081 8088 8888; do  # first free one
@@ -113,6 +146,7 @@ EOF
   local url="http://192.168.4.1"; [ "$port" = 80 ] || url="$url:$port"
   ok "Service running"
   [ "$SKIPPED" = 0 ] || echo "  [WARN] Installed with skipped checks - button, LED, buzzer or hotspot may not work on this board"
+  beaver "$([ "$port" = 80 ] && echo 9080 || echo 80)"  # same rule as BEAVER_PORT in smarthub_ap.py
   echo
   echo "Done. Hold USER button 5 s -> join WiFi 'smarthub' (password smarthub1) -> open $url"
 }
