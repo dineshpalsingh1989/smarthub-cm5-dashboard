@@ -38,6 +38,9 @@
 | 🌐 | Internet sharing for hotspot devices, off by default | Safety options |
 | 🔒 | No terminal (SSH) for hotspot devices, other websites blocked | Automatic |
 | 🧱 | Beaver IoT / MQTT never on the hotspot IP: only on your Ethernet/WiFi IP | Automatic |
+| 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
+| 👁 | Show/Hide button on password boxes | Network tab |
+| 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
 | ✅ | Automatic tests on every GitHub update | GitHub Actions |
 
 ### 1 · A new dashboard: overview tiles and three tabs
@@ -119,6 +122,15 @@ How the button works now:
   The file is the official `milesight/beaver-iot` arm64 image, unchanged ([MIT licensed](https://github.com/Milesight-IoT/beaver-iot)), rebuilt by a GitHub Action. To make it yourself instead: `docker pull --platform linux/arm64 milesight/beaver-iot` then `docker save milesight/beaver-iot -o beaver-iot.tar`.
 - Beaver IoT runs with `--restart unless-stopped`, data in `/var/lib/beaver-iot`, MQTT on 1883. Its web page is on port **80**, or **9080** if this dashboard already uses port 80. Open it from your LAN at the SmartHub's Ethernet/WiFi IP (DHCP or fixed). It is never reachable on the hotspot IP `192.168.4.1`, so Beaver and its MQTT broker only ever use your network IP.
 
+### 8 · Design updates
+
+- **Tap a tile to go to it.** Tapping a tile at the top opens the right tab and scrolls to its card: Ethernet → Ethernet settings, WiFi → Connect to WiFi, USB / Docker → Devices, CPU temperature / Hardware → Hardware check, Internet → Beaver IoT.
+- **The Hardware tile says what's wrong.** With one problem it shows its name (for example *RTC battery*) instead of just *1 issue*.
+- **Show / Hide on passwords.** WiFi and hotspot password boxes have a **Show** button, so you can check what you typed before you save. A typo in the hotspot password is the easiest way to lock yourself out.
+- **Safer "Turn off hotspot".** It is now a red outline button with more space above it, so it isn't mistaken for **Save**. It still asks before turning the hotspot off.
+- **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>:9080` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
+- After you save a setting the message now says **Saved ✓**.
+
 ### See it
 
 <p align="center"><img src="docs/v2-screens.png" alt="V2.0 dashboard: Network, Devices and System tabs" width="800"><br><sub>Network, Devices and System tabs (sample data)</sub></p>
@@ -145,6 +157,7 @@ How the button works now:
 | Beaver IoT / MQTT / Docker apps blocked on the hotspot IP `192.168.4.1` | ❌ | ✅ |
 | Internet sharing for hotspot devices | Always on | Switch, off by default |
 | Internet check + Beaver IoT install (internet or USB pendrive) | ❌ | ✅ |
+| Tappable tiles, Show/Hide passwords, Beaver web + MQTT address | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
 
 ### Beta: still to confirm on real hardware

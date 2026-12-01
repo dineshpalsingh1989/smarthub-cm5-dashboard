@@ -656,18 +656,19 @@ nav button{flex:1;padding:8px 4px;border:0;border-radius:8px;background:transpar
 nav button.on{background:var(--blue2);color:var(--blue)}
 main{max-width:760px;margin:0 auto;padding:14px 16px 28px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-width:0}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-width:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.tile:hover{border-color:var(--blue)}
 .tile .k{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px}
 .tile .v{font-size:16px;font-weight:700;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line);display:inline-block;flex:none}
 .dot.g{background:var(--green)}.dot.r{background:var(--red)}.dot.a{background:var(--amber)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;scroll-margin-top:110px}
 .card h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mute)}
 input,select{width:100%;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .btn{width:100%;margin-top:12px;padding:11px;border:0;border-radius:8px;background:var(--blue);color:#fff;font:inherit;font-weight:600;cursor:pointer}
-.btn.red{background:var(--red)}.btn.ghost{background:var(--blue2);color:var(--blue)}
+.btn.red{background:var(--red)}.btn.out{background:transparent;color:var(--red);border:1.5px solid var(--red);margin-top:22px}
+.pw{position:relative}.pw input{padding-right:64px}.pw button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--blue);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 8px}.btn.ghost{background:var(--blue2);color:var(--blue)}
 .btn.sm{width:auto;padding:6px 12px;margin:8px 6px 0 0;font-size:13px}
 .seg{display:flex;background:var(--bg);border-radius:8px;padding:3px}
 .seg button{flex:1;border:0;background:transparent;padding:8px;border-radius:6px;font:inherit;color:var(--mute);cursor:pointer}
@@ -701,7 +702,7 @@ footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 <p class="note">Connecting turns the hotspot off (one WiFi radio). If it fails, the hotspot comes back.</p></section>
 <section class="card" id="ap"><h2>Hotspot</h2><label>Name (SSID)</label><input name="ssid">
 <label>Password (8-63 characters)</label><input name="password" type="password" autocomplete="new-password">
-<button class="btn" onclick="send('ap')">Save</button><button class="btn red" onclick="if(confirm('Turn off the hotspot? This page will close.'))post('ap/off',{})">Turn off hotspot</button>
+<button class="btn" onclick="send('ap')">Save</button><button class="btn out" onclick="if(confirm('Turn off the hotspot? This page will close.'))post('ap/off',{})">Turn off hotspot</button>
 <p class="note">Turning the hotspot off also closes this dashboard and frees its port for other software.</p></section>
 <section class="card" id="opt"><h2>Safety options</h2>
 <label for="autooff">Turn the hotspot off automatically</label><select id="autooff">
@@ -734,6 +735,8 @@ let S={},Y=null,tt,optset=0,net,netbusy=0;  // net: undefined = checking, null =
 $$('nav button').forEach(b=>b.onclick=()=>{$$('nav button').forEach(x=>x.classList.toggle('on',x==b));
   $$('[data-tab]').forEach(t=>t.hidden=t.dataset.tab!=b.dataset.go);history.replaceState(null,'','#'+b.dataset.go)});
 ($$('nav button').find(b=>'#'+b.dataset.go==location.hash)||{click(){}}).click();  // keep tab on refresh
+$$('input[type=password]').forEach(i=>{const w=el('div','pw'),b=el('button',null,'Show');b.type='button';  // typos on a phone lock people out
+  b.onclick=()=>{const s=i.type=='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show'};i.replaceWith(w);w.append(i,b)});
 $$('.ipf').forEach(e=>{e.innerHTML=`<label>IP address</label><div class="seg"><button type="button" class="on" data-m="dhcp">Dynamic (DHCP)</button>
 <button type="button" data-m="static">Static</button></div><input type="hidden" name="mode" value="dhcp">
 <div class="static" hidden><label>IP address / prefix</label><input name="ip" placeholder="192.168.1.50/24">
@@ -743,7 +746,7 @@ $$('.ipf').forEach(e=>{e.innerHTML=`<label>IP address</label><div class="seg"><b
 function toast(t,err){const m=$('#toast');m.textContent=t;m.className='show'+(err?' err':'');clearTimeout(tt);tt=setTimeout(()=>m.className='',4000)}
 async function post(path,data){
   try{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();
-    if(r.ok){toast('Applied');setTimeout(load,2000)}else toast(j.error,1)}
+    if(r.ok){toast('Saved \u2713');setTimeout(load,2000)}else toast(j.error,1)}
   catch(e){toast('Connection lost - SmartHub is switching network',1)}}
 function send(id){const d={};$$('#'+id+' [name]').forEach(e=>d[e.name]=e.value);post(id,d)}
 async function scan(){toast('Searching...');
@@ -752,20 +755,21 @@ async function scan(){toast('Searching...');
   toast(l.length+' networks found')}
 function kv(k,v,dot,muted){const r=el('div','kv'),b=el('b');if(dot!==undefined)b.append(el('i','dot '+dot));b.append(k);
   r.append(b,el('span',muted?'':null,v));if(muted)r.lastChild.style.opacity=.6;return r}
-function tile(k,v,dot){const t=el('div','tile'),h=el('div','k');h.append(el('i','dot '+(dot||'')),k);t.append(h,el('div','v',v));return t}
+function tile(k,v,dot,go){const t=el('button','tile'),h=el('div','k');t.type='button';h.append(el('i','dot '+(dot||'')),k);t.append(h,el('div','v',v));
+  t.onclick=()=>{$('nav [data-go='+go[0]+']').click();$(go[1]).closest('section').scrollIntoView({behavior:'smooth'})};return t}  // tap = open its card
 const ip=x=>(x&&x.ip||'').split(' | ')[0].split('/')[0];
 const ccls=c=>c.state=='running'?'g':(c.state=='created'||/Exited \\(0\\)/.test(c.status))?'n':'r';
 function tiles(){const dv=n=>(S.devices||[]).find(x=>x.device==n)||{},e=dv('eth0'),w=dv('wlan0'),cs=S.containers||[];
   const run=cs.filter(c=>c.state=='running').length,bad=cs.filter(c=>ccls(c)=='r').length,hot=w.connection=='smarthub-ap';
-  const t=Y&&Y.hardware.find(h=>h.name=='CPU temperature'),iss=Y&&Y.hardware.filter(h=>h.ok===false).length;
+  const t=Y&&Y.hardware.find(h=>h.name=='CPU temperature'),bad1=Y&&Y.hardware.filter(h=>h.ok===false),iss=bad1&&bad1.length;
   $('#tiles').replaceChildren(
-    tile('Ethernet',ip(e)||(e.state?'no cable':'not found'),ip(e)?'g':'r'),
-    tile('Internet',net===undefined?'checking...':net?'yes · '+(net=='eth0'?'LAN port':net):'none',net?'g':net===null?'r':''),
-    tile('WiFi',hot?'Hotspot':ip(w)||w.state||'off',hot?'a':ip(w)?'g':''),
-    tile('USB devices',String((S.usb||[]).length),(S.usb||[]).length?'g':''),
-    tile('Docker',S.docker_error?'not available':run+' of '+cs.length+' running',S.docker_error?'':bad?'r':'g'),
-    tile('CPU temperature',t?t.detail:'...',t?(t.ok?'g':'r'):''),
-    tile('Hardware',Y?(iss?iss+' issue'+(iss>1?'s':''):'All OK'):'...',Y?(iss?'r':'g'):''))}
+    tile('Ethernet',ip(e)||(e.state?'no cable':'not found'),ip(e)?'g':'r',['net','#eth']),
+    tile('Internet',net===undefined?'checking...':net?'yes · '+(net=='eth0'?'LAN port':net):'none',net?'g':net===null?'r':'',['dev','#beaver']),
+    tile('WiFi',hot?'Hotspot':ip(w)||w.state||'off',hot?'a':ip(w)?'g':'',['net','#wifi']),
+    tile('USB devices',String((S.usb||[]).length),(S.usb||[]).length?'g':'',['dev','#usb']),
+    tile('Docker',S.docker_error?'not available':run+' of '+cs.length+' running',S.docker_error?'':bad?'r':'g',['dev','#docker']),
+    tile('CPU temperature',t?t.detail:'...',t?(t.ok?'g':'r'):'',['sys','#hw']),
+    tile('Hardware',Y?(iss==1?bad1[0].name:iss?iss+' issues':'All OK'):'...',Y?(iss?'r':'g'):'',['sys','#hw']))}  // 1 issue: say which
 async function load(){try{S=await (await fetch('/api/status')).json()}catch(e){return}
   $('#status').replaceChildren(...S.devices.map(d=>kv(d.device,d.state+(d.connection?' · '+d.connection:'')+(ip(d)?' · '+ip(d):''),
     d.state=='connected'?'g':'r')));
@@ -782,7 +786,8 @@ async function netload(){if(netbusy)return;netbusy=1;  // the check can take sec
 function bvr(){const b=S.beaver,x=$('#beaver');if(!b)return;
   if(S.docker_error)return x.replaceChildren(el('p','note','Beaver IoT runs in Docker. '+S.docker_error));
   if(b.installed){const a=ip((S.devices||[]).find(d=>d.device=='eth0'));
-    return x.replaceChildren(kv('Installed','open http://'+(a||'<SmartHub LAN IP>')+(b.port==80?'':':'+b.port)+' from your LAN','g'))}
+    const h=a||'<SmartHub LAN IP>';return x.replaceChildren(kv('Web page','http://'+h+(b.port==80?'':':'+b.port),'g'),kv('MQTT broker',h+':1883','g'),
+      el('p','note','Use these from your office or factory network (Ethernet). Beaver IoT and MQTT are blocked on the hotspot address 192.168.4.1.'))}
   if(b.busy)return x.replaceChildren(el('p',null,b.msg+' Keep the SmartHub powered on.'));
   const r=[];if(b.msg)r.push(kv('Last try',b.msg,'r'));r.push(el('p',null,'Beaver IoT is not installed.'));
   if(net){r.push(el('p',null,'The SmartHub has internet. Download and install Beaver IoT now?'));
