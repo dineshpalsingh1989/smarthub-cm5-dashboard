@@ -24,6 +24,8 @@
 
 ## 🆕 What's new in V2.0
 
+> 👀 **[Try the V2.0 dashboard online](https://dineshpalsingh1989.github.io/smarthub-cm5-dashboard/)**: a demo with sample data, nothing is saved.
+
 **V2.0 at a glance**
 
 | | Feature | Where |
@@ -132,6 +134,7 @@ How the button works now:
 - **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>:9080` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
 - After you save a setting the message now says **Saved ✓**.
 - **Default password warning.** While the hotspot still uses `smarthub1`, the Hotspot card shows an amber note asking you to change it.
+- **Product code in the Hardware check.** The SmartHub reads its RAM and eMMC size and shows its Cytron variant, for example **IRIV-SH5-W432** (Wireless, 4GB RAM, 32GB eMMC), also under the title. Variants: W216, W432, W864, W1664.
 - **Beaver IoT install that can't start is reported.** If port 9080 or 1883 is already used (for example by Mosquitto), the dashboard and installer now say so and offer the install again, instead of showing Beaver as installed when it never started.
 
 ### See it

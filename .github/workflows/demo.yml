@@ -1,0 +1,21 @@
+name: demo
+# Online demo of the dashboard (sample data) on GitHub Pages, rebuilt from smarthub_ap.py on every update
+on:
+  push:
+    branches: [beta, main]
+  workflow_dispatch:
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: true}
+jobs:
+  deploy:
+    if: github.repository == 'dineshpalsingh1989/smarthub-cm5-dashboard'  # not on the private Cytron mirror
+    runs-on: ubuntu-latest
+    environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.11"}
+      - run: python3 .github/demo.py _site
+      - uses: actions/upload-pages-artifact@v4
+      - id: d
+        uses: actions/deploy-pages@v4

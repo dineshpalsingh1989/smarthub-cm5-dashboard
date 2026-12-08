@@ -502,6 +502,20 @@ def usb_has(vid_pid, root="/sys/bus/usb/devices"):
 
 
 # ---------- Hardware check (IRIV SmartHub CM5 datasheet) ----------
+VARIANTS = {(16, 64): "W1664", (8, 64): "W864", (4, 32): "W432", (2, 16): "W216"}  # Cytron code IRIV-SH5-W<RAM GB><eMMC GB>
+
+
+def product(ram_gb, emmc_gb, wifi):  # -> (code or None, description). Sizes read a bit low (OS reserve, GB vs GiB): round to nearest
+    if not ram_gb or not emmc_gb:
+        return None, "unknown (RAM or eMMC not found)"
+    r = min((2, 4, 8, 16), key=lambda o: abs(ram_gb - o))
+    e = min((16, 32, 64), key=lambda o: abs(emmc_gb - o))
+    code = VARIANTS.get((r, e)) if wifi else None
+    if code:
+        return "IRIV-SH5-" + code, "IRIV SmartHub CM5 Wireless %dGB RAM %dGB eMMC" % (r, e)
+    return None, "not a standard variant (%s%dGB RAM, %dGB eMMC)" % ("" if wifi else "no WiFi, ", r, e)
+
+
 def hardware():
     rows = []
     add = lambda name, ok, detail: rows.append({"name": name, "ok": ok, "detail": detail})  # ok None = info only
@@ -514,6 +528,8 @@ def hardware():
     add("eMMC storage", emmc > 0, "%.0f GB" % (emmc / 1e9) if emmc else "not found")
     nvme = sorted(glob.glob("/sys/class/nvme/nvme*"))
     add("M.2 NVMe SSD", True if nvme else None, read(nvme[0] + "/model") if nvme else "not fitted (optional)")
+    code, desc = product(mem, emmc / 1e9, os.path.exists("/sys/class/net/wlan0"))
+    rows.insert(0, {"name": "Product", "ok": True if code else None, "detail": (code + " · " + desc) if code else desc, "code": code})
     add("WiFi", os.path.exists("/sys/class/net/wlan0"), "wlan0" if os.path.exists("/sys/class/net/wlan0") else "not found")
     add("Bluetooth", os.path.exists("/sys/class/bluetooth/hci0"), "hci0" if os.path.exists("/sys/class/bluetooth/hci0") else "not found")
     link = read("/sys/class/net/eth0/carrier") == "1"
@@ -815,6 +831,7 @@ function crow(c){const r=el('div','ctr'),k=ccls(c),h=el('div');
 async function dock(name,action){if(action=='stop'&&!confirm('Stop '+name+'?'))return;toast(action+' '+name+'... please wait');await post('docker',{name,action})}
 async function sysload(){$('#hw').textContent='Checking...';
   try{Y=await (await fetch('/api/system')).json()}catch(e){return}
+  const pr=Y.hardware.find(h=>h.code);if(pr)$('.top h1 small').textContent=pr.code+' · Network dashboard';  // e.g. IRIV-SH5-W432
   $('#hw').replaceChildren(...Y.hardware.map(h=>kv(h.name,h.detail,h.ok===true?'g':h.ok===false?'r':'',h.ok===null)));
   $('#sys').replaceChildren(kv('OS',Y.os),kv('Kernel',Y.kernel),kv('OS image',Y.image||'unknown'),kv('Hostname',Y.hostname),
     kv('Uptime',Y.uptime),kv('Packages installed',String(Y.packages??'unknown')));
@@ -912,6 +929,10 @@ def selftest():
             raise AssertionError(bad)
         except ValueError:
             pass
+    assert product(3.8, 31.3, True) == ("IRIV-SH5-W432", "IRIV SmartHub CM5 Wireless 4GB RAM 32GB eMMC")
+    assert product(15.8, 62.5, True)[0] == "IRIV-SH5-W1664" and product(7.9, 62.5, True)[0] == "IRIV-SH5-W864"
+    assert product(1.9, 15.6, True)[0] == "IRIV-SH5-W216"
+    assert product(8, 31.3, True)[0] is None and product(4, 31.3, False)[0] is None and product(0, 31.3, True)[0] is None
     tree = {"blockdevices": [{"name": "/dev/mmcblk0", "tran": None, "children": [{"name": "/dev/mmcblk0p2", "fstype": "ext4", "mountpoint": "/"}]},
                              {"name": "/dev/sda", "tran": "usb", "children": [{"name": "/dev/sda1", "fstype": "vfat", "mountpoint": None}]},
                              {"name": "/dev/sdb", "tran": "usb", "fstype": "exfat", "mountpoint": "/media/x"}]}  # no partition table
