@@ -30,7 +30,8 @@ beaver() {  # step 4: never fails the install - the dashboard is already running
   local bport=$1 a=""
   echo "== 4/4 Beaver IoT =="
   command -v docker >/dev/null || { info "Docker not installed - Beaver IoT needs Docker, skipped"; return 0; }
-  if docker ps -a --format '{{.Names}} {{.Image}}' 2>/dev/null | grep -Eq "^beaver-iot | $BEAVER_IMAGE"; then
+  # "created" = an earlier start failed (port busy): not really installed
+  if docker ps -a --format '{{.Names}} {{.Image}} {{.State}}' 2>/dev/null | grep -v ' created$' | grep -Eq "^beaver-iot | $BEAVER_IMAGE"; then
     ok "Beaver IoT already installed"; return 0
   fi
   if [ "$BEAVER" = ask ] && (exec </dev/tty) 2>/dev/null; then
@@ -45,11 +46,13 @@ beaver() {  # step 4: never fails the install - the dashboard is already running
       || { info "Beaver IoT download failed - check internet, or install it later from the dashboard (USB pendrive)"; return 0; }
   fi
   # same settings as the dashboard's Install button, so the dashboard recognises it
+  docker rm -f beaver-iot >/dev/null 2>&1 || true  # leftover from a failed start would block the name
   if docker run -d --name beaver-iot --restart unless-stopped -v /var/lib/beaver-iot:/root \
        -p "$bport:80" -p 1883:1883 "$BEAVER_IMAGE" >/dev/null; then
     ok "Beaver IoT running: http://<SmartHub LAN IP>$([ "$bport" = 80 ] || echo ":$bport"), MQTT port 1883"
   else
-    info "Beaver IoT could not start (port $bport or 1883 in use?) - see: docker logs beaver-iot"
+    docker rm -f beaver-iot >/dev/null 2>&1 || true  # else it looks installed but never runs
+    info "Beaver IoT could not start - is port $bport or 1883 (MQTT) used by another app, e.g. Mosquitto? Free it, then install from the dashboard"
   fi
 }
 

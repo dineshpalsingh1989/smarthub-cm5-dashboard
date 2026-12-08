@@ -131,6 +131,8 @@ How the button works now:
 - **Safer "Turn off hotspot".** It is now a red outline button with more space above it, so it isn't mistaken for **Save**. It still asks before turning the hotspot off.
 - **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>:9080` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
 - After you save a setting the message now says **Saved ✓**.
+- **Default password warning.** While the hotspot still uses `smarthub1`, the Hotspot card shows an amber note asking you to change it.
+- **Beaver IoT install that can't start is reported.** If port 9080 or 1883 is already used (for example by Mosquitto), the dashboard and installer now say so and offer the install again, instead of showing Beaver as installed when it never started.
 
 ### See it
 
@@ -387,6 +389,7 @@ Run the same install line again, or download the newest package from [Releases](
 | Wrong page opens (e.g. Beaver-IoT) | Add `:8080` to the address |
 | Page still doesn't open | You are not on the `smarthub` WiFi, or the hotspot is off. Hold USER 5 s, wait for the beep, join `smarthub`, then open the address again |
 | Hotspot turned off by itself | Auto-off: nobody was connected for 15 min. Hold USER 5 s to turn it on again, or change it in **Safety options** |
+| "Beaver IoT install failed: it could not start" | Another app uses port 9080 or 1883 (MQTT), often Mosquitto: `sudo ss -ltnp \| grep -E ':(9080\|1883)'`. Stop it, then press Install again |
 | Forgot the hotspot password, or a wrong static IP | Hold USER for **15 s** until you hear 3 beeps: network back to DHCP, hotspot back to `smarthub` / `smarthub1` |
 
 Live log: `sudo journalctl -u smarthub-ap -f`

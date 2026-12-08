@@ -351,13 +351,14 @@ def status():
             ip = nm("-g", "IP4.ADDRESS", "dev", "show", dev, check=False).strip()
             devs.append({"device": dev, "state": state, "connection": con, "ip": ip})
     ssid = nm("-g", "802-11-wireless.ssid", "con", "show", AP, check=False).strip() or "smarthub"
+    default_pw = nm("-s", "-g", "802-11-wireless-security.psk", "con", "show", AP, check=False).strip() == "smarthub1"
     try:
         ctrs, derr = containers(), ""
     except FileNotFoundError:
         ctrs, derr = [], "Docker is not installed on this SmartHub."
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:  # e.g. docker daemon stopped
         ctrs, derr = [], "Docker error: " + str(e)
-    return {"ap": ap_active(), "ap_ssid": ssid, "devices": devs, "containers": ctrs, "docker_error": derr,
+    return {"ap": ap_active(), "ap_ssid": ssid, "ap_default_pw": default_pw, "devices": devs, "containers": ctrs, "docker_error": derr,
             "usb": usb_devices(), "options": settings,
             "beaver": {"installed": beaver_installed(ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT}}
 
@@ -382,8 +383,9 @@ beaver_lock = threading.Lock()  # held while an install runs
 beaver_msg = [""]               # progress, or why the last install failed
 
 
-def beaver_installed(ctrs):
-    return any(c["name"] == "beaver-iot" or c.get("image", "").startswith(BEAVER_IMAGE) for c in ctrs)
+def beaver_installed(ctrs):  # "created" = docker run failed to start it (port busy): not installed
+    return any((c["name"] == "beaver-iot" or c.get("image", "").startswith(BEAVER_IMAGE)) and c.get("state") != "created"
+               for c in ctrs)
 
 
 def usb_partitions(tree):  # lsblk -J tree -> [(device, mountpoint or None)] for filesystems on USB drives
@@ -442,8 +444,15 @@ def beaver_install(source):  # background thread: download/load can take many mi
             beaver_msg[0] = "Downloading Beaver IoT from the internet (a few minutes)..."
             docker("pull", BEAVER_IMAGE, timeout=1800)
         beaver_msg[0] = "Starting Beaver IoT..."
-        docker("run", "-d", "--name", "beaver-iot", "--restart", "unless-stopped", "-v", "/var/lib/beaver-iot:/root",
-               "-p", "%d:80" % BEAVER_PORT, "-p", "1883:1883", image)  # 1883 = Beaver's built-in MQTT broker
+        rm = ["docker", "rm", "-f", "beaver-iot"]  # a container left by a failed start would block the name
+        subprocess.run(rm, capture_output=True, timeout=60)
+        try:
+            docker("run", "-d", "--name", "beaver-iot", "--restart", "unless-stopped", "-v", "/var/lib/beaver-iot:/root",
+                   "-p", "%d:80" % BEAVER_PORT, "-p", "1883:1883", image)  # 1883 = Beaver's built-in MQTT broker
+        except RuntimeError as e:
+            subprocess.run(rm, capture_output=True, timeout=60)
+            raise RuntimeError("it could not start - is port %d or 1883 (MQTT) used by another app, e.g. Mosquitto? (%s)"
+                               % (BEAVER_PORT, str(e)[-120:]))
         beaver_msg[0] = ""
     except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
         beaver_msg[0] = "Beaver IoT install failed: %s" % e
@@ -680,7 +689,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 .ctr{padding:10px 0;border-bottom:1px solid var(--line)}.ctr:last-child{border:0}.ctr .s{font-size:13px;color:var(--mute)}
 .chk{display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-size:14px;margin-top:14px;cursor:pointer}
 .chk input{width:18px;height:18px;flex:none;margin:1px 0 0;accent-color:var(--blue)}
-.note{font-size:12.5px;color:var(--mute);margin:10px 0 0}
+.note{font-size:12.5px;color:var(--mute);margin:10px 0 0}.note.warn{color:var(--amber);background:var(--amber2);padding:8px 10px;border-radius:8px}
 #toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,30px);opacity:0;transition:.25s;background:var(--ink);color:var(--card);padding:10px 16px;border-radius:10px;font-size:14px;max-width:90%;z-index:3}
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--red);color:#fff}
 footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
@@ -702,6 +711,7 @@ footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 <p class="note">Connecting turns the hotspot off (one WiFi radio). If it fails, the hotspot comes back.</p></section>
 <section class="card" id="ap"><h2>Hotspot</h2><label>Name (SSID)</label><input name="ssid">
 <label>Password (8-63 characters)</label><input name="password" type="password" autocomplete="new-password">
+<p class="note warn" id="defpw" hidden>Still the default password smarthub1, which is published online. Change it for devices in the field.</p>
 <button class="btn" onclick="send('ap')">Save</button><button class="btn out" onclick="if(confirm('Turn off the hotspot? This page will close.'))post('ap/off',{})">Turn off hotspot</button>
 <p class="note">Turning the hotspot off also closes this dashboard and frees its port for other software.</p></section>
 <section class="card" id="opt"><h2>Safety options</h2>
@@ -750,9 +760,9 @@ async function post(path,data){
   catch(e){toast('Connection lost - SmartHub is switching network',1)}}
 function send(id){const d={};$$('#'+id+' [name]').forEach(e=>d[e.name]=e.value);post(id,d)}
 async function scan(){toast('Searching...');
-  const l=await (await fetch('/api/scan')).json();
-  $('#wifi [name=ssid]').replaceChildren(...l.map(w=>new Option(w.ssid+'  ('+w.signal+'%, '+(w.security||'open')+')',w.ssid)));
-  toast(l.length+' networks found')}
+  try{const l=await (await fetch('/api/scan')).json();
+    $('#wifi [name=ssid]').replaceChildren(...l.map(w=>new Option(w.ssid+'  ('+w.signal+'%, '+(w.security||'open')+')',w.ssid)));
+    toast(l.length+' networks found')}catch(e){toast('Search failed - try again',1)}}
 function kv(k,v,dot,muted){const r=el('div','kv'),b=el('b');if(dot!==undefined)b.append(el('i','dot '+dot));b.append(k);
   r.append(b,el('span',muted?'':null,v));if(muted)r.lastChild.style.opacity=.6;return r}
 function tile(k,v,dot,go){const t=el('button','tile'),h=el('div','k');t.type='button';h.append(el('i','dot '+(dot||'')),k);t.append(h,el('div','v',v));
@@ -775,6 +785,7 @@ async function load(){try{S=await (await fetch('/api/status')).json()}catch(e){r
     d.state=='connected'?'g':'r')));
   $('#pill').textContent='Hotspot on · '+S.ap_ssid;
   if(!$('#ap [name=ssid]').value)$('#ap [name=ssid]').value=S.ap_ssid;
+  $('#defpw').hidden=!S.ap_default_pw;
   if(S.options&&!optset){optset=1;$('#autooff').value=S.options.auto_off;$('#resetbtn').checked=S.options.reset_button;$('#netshare').checked=S.options.share_internet}
   $('#docker').replaceChildren(...(S.docker_error?[el('p','note',S.docker_error)]:S.containers.length?S.containers.map(crow):[el('p','note','No containers')]));
   const p3=['USB 3.0 port 1','USB 3.0 port 2'],u=S.usb,us=d=>d.name+(d.maker?' ('+d.maker+')':'')+' · '+d.speed;
@@ -912,7 +923,7 @@ def selftest():
             open(os.path.join(root, f), "w").close()
         assert find_beaver_file(root) == os.path.join(root, "images", "beaver-iot-arm64.TAR.GZ")
     assert beaver_installed([{"name": "my-beaver", "image": "milesight/beaver-iot:latest"}]) and \
-        beaver_installed([{"name": "beaver-iot"}]) and not beaver_installed([{"name": "nginx", "image": "nginx"}])
+        beaver_installed([{"name": "beaver-iot"}]) and not beaver_installed([{"name": "nginx", "image": "nginx"}]) and         not beaver_installed([{"name": "beaver-iot", "state": "created", "image": BEAVER_IMAGE}])  # failed start
     for bad in ({"source": "ftp"}, {}):
         try:
             set_beaver(bad)
