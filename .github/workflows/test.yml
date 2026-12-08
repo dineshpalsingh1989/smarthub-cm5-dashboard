@@ -15,3 +15,5 @@ jobs:
         run: |
           python3 -c "import re,smarthub_ap as s; open('page.js','w').write(re.search(r'<script>(.*)</script>', s.PAGE, re.S).group(1))"
           node --check page.js
+      - name: Online demo builds
+        run: python3 .github/demo.py _site
