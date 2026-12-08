@@ -1,10 +1,10 @@
 #!/bin/bash
 # IRIV SmartHub CM5 - AP dashboard installer / updater. Same command installs or updates:
-#   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash
 # A failed board check asks "Skip this check?". Non-interactive: ... | sudo bash -s -- --force
 # Asks to install Beaver IoT if it's missing. Non-interactive: --beaver (install it) / --no-beaver
 set -euo pipefail
-REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta
+REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main
 DIR=/opt/smarthub
 
 ok()   { echo "  [OK]   $*"; }

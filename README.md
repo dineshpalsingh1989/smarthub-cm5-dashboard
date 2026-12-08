@@ -4,23 +4,11 @@
 
 <p align="center">
   <a href="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/latest"><img src="https://img.shields.io/github/v/release/dineshpalsingh1989/smarthub-cm5-dashboard?label=download&color=1E9AD6" alt="Latest release"></a>
-  <a href="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/actions/workflows/test.yml?query=branch%3Abeta"><img src="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/actions/workflows/test.yml/badge.svg?branch=beta" alt="Tests (beta)"></a>
+  <a href="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/actions/workflows/test.yml"><img src="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <img src="https://img.shields.io/badge/device-IRIV%20SmartHub%20CM5-2b2f36" alt="IRIV SmartHub CM5">
   <img src="https://img.shields.io/badge/OS-Raspberry%20Pi%20OS%20Bookworm-c51a4a" alt="Raspberry Pi OS Bookworm">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2e9e5b" alt="MIT License"></a>
 </p>
-
-<p align="center">
-  <a href="https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta"><img src="https://img.shields.io/badge/V2.0-beta-ffd23f?labelColor=1d2330" alt="V2.0 beta"></a>
-</p>
-
-> 🧪 **This is the `beta` branch: V2.0 beta, for testing and not yet for production.** The stable version is [V1.4.1 on `main`](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/tree/main).
->
-> Install the beta. The installer runs the same checks as the stable one, and running the `main` install line again switches back:
-> ```bash
-> curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash
-> ```
-> Or download `smarthub-cm5-dashboard-v2.0-beta.zip` from the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta).
 
 ## 🆕 What's new in V2.0
 
@@ -145,7 +133,7 @@ How the button works now:
 
 ### V1.4.1 vs V2.0
 
-| | V1.4.1 (stable) | V2.0 (beta) |
+| | V1.4.1 | V2.0 |
 |---|---|---|
 | Network setup (Ethernet / WiFi / hotspot) | ✅ | ✅ |
 | Docker start / stop / restart | ✅ | ✅ |
@@ -162,17 +150,6 @@ How the button works now:
 | Internet check + Beaver IoT install (internet or USB pendrive) | ❌ | ✅ |
 | Tappable tiles, Show/Hide passwords, Beaver web + MQTT address | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
-
-### Beta: still to confirm on real hardware
-
-- **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
-- **RTC battery voltage and HDMI monitor status.** These depend on Raspberry Pi OS reporting them. If it doesn't, the rows show *unknown*.
-- **Port open/close** when the hotspot turns on and off.
-- **Internet switch and SSH block.** That phones get no internet with the switch off, and that SSH from `192.168.4.x` is refused.
-- **Beaver IoT / MQTT block.** With the hotspot on, `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer from a phone, while the dashboard and Beaver on the LAN IP still work.
-- **Auto-off and the 15 s network reset.** Auto-off counts connected phones with `iw` (part of Raspberry Pi OS). If `iw` is missing, the hotspot never turns off by itself.
-
-Please report anything odd on [GitHub Issues](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues).
 
 ---
 
@@ -240,7 +217,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   ```
 - Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open, for example `http://192.168.4.1:8080`. **Write it down.**
 
-**Beaver IoT (V2.0 beta installer).** After the dashboard is installed, the installer checks for Beaver IoT:
+**Beaver IoT.** After the dashboard is installed, the installer checks for Beaver IoT:
 
 - Already installed: `[OK] Beaver IoT already installed`. Nothing changes.
 - Not installed: it asks
@@ -251,7 +228,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
 - Docker not installed: the Beaver step is skipped.
 - Without being asked, for example in a script: add `--beaver` (install it) or `--no-beaver` (skip it):
   ```bash
-  curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash -s -- --beaver
+  curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --beaver
   ```
 - Beaver uses the same settings as the dashboard's Install button: web page on port **9080** (or **80** if the dashboard is on another port), MQTT on **1883**, data in `/var/lib/beaver-iot`. Open it at the SmartHub's LAN IP, never `192.168.4.1`.
 

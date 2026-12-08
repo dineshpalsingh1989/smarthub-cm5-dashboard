@@ -736,7 +736,7 @@ footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 <section class="card"><h2>Software</h2><div id="sw">Loading...</div></section>
 </div>
 </main>
-<footer>SmartHub Network Dashboard V2.0-beta</footer>
+<footer>SmartHub Network Dashboard V2.0</footer>
 <div id="toast" role="status"></div>
 <script>
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
