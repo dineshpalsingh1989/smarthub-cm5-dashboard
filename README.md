@@ -332,13 +332,31 @@ Open any browser and type the address the installer printed:
 - **`http://192.168.4.1:8080`** if another app (such as Beaver-IoT) already uses port 80
 - **`http://192.168.4.1`** otherwise
 
-> 🔒 **The dashboard only opens through the SmartHub hotspot.** In V2.0 it only runs while the hotspot is on, and only on the hotspot address `192.168.4.1`. From your normal office or factory network the page doesn't open at all, and with the hotspot off the port is closed. This is on purpose. The dashboard has no login and can change network settings and stop Docker containers, so a person must be at the device and hold the USER button to use it.
+> 🔒 **The dashboard only opens through the SmartHub hotspot.** In V2.0 it only runs while the hotspot is on, and only on the hotspot address `192.168.4.1`. From your normal office or factory network the page doesn't open at all, and with the hotspot off the port is closed. This is on purpose. The dashboard can change network settings and stop Docker containers (and has no login unless you set a [dashboard password](#passwords)), so a person must be at the device and hold the USER button to use it.
 >
 > | Opened from | Works? |
 > |---|---|
 > | Phone/laptop joined to the `smarthub` WiFi | ✅ |
 > | Any other device on your normal network | ❌ |
 > | Anything, while the hotspot is off | ❌ (port closed) |
+
+### Passwords
+
+There are two passwords. You can change both in the dashboard.
+
+| Password | Default | What it protects | Change it in |
+|---|---|---|---|
+| **Hotspot WiFi** | `smarthub1` (WiFi name `smarthub`) | Joining the SmartHub hotspot | **Network** tab → **Hotspot** card: new name and/or password (8-63 characters), then **Save** |
+| **Dashboard** | **None.** The dashboard opens without a login. | Seeing or changing anything in the dashboard | **Network** tab → **Dashboard password** card |
+
+**Set, change or remove the dashboard password** (Network tab → **Dashboard password**):
+
+- **Set:** type a new password (8-64 characters) and press **Save password**. From then on, everyone who opens the dashboard sees **Log in** first.
+- **Change:** type the **current password** and the new one, then **Save password**. Everyone has to log in again.
+- **Remove:** type the current password, leave the new one **blank**, then **Save password**.
+- **Forgot it?** Hold **USER for 15 s** until you hear 3 beeps. This removes the dashboard password and sets the hotspot back to `smarthub` / `smarthub1`.
+
+> 🔒 For devices in the field, change the hotspot password and set a dashboard password. `smarthub1` is published in this README.
 
 ---
 
