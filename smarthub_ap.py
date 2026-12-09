@@ -21,7 +21,7 @@ PORT = int(os.environ.get("SMARTHUB_PORT", 80))  # 80 is taken if Beaver-IoT/doc
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILE = os.path.join(HERE, "logo.webp")
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
-DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": ""}  # auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
+DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": "", "report": True}  # report: Report a problem card on/off; auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
 VERSION = "V2.0"
 REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
 UNITS_API = "https://api.github.com/repos/Cytron-Industry/smarthub-units/contents/units/"  # private: Cytron staff only
@@ -53,11 +53,11 @@ settings = load_settings()
 
 
 def set_options(d):
-    m, rb, si = d.get("auto_off"), d.get("reset_button"), d.get("share_internet")
-    if type(m) is not int or m not in AUTO_OFF_CHOICES or not isinstance(rb, bool) or not isinstance(si, bool):
+    m, rb, si, rp = d.get("auto_off"), d.get("reset_button"), d.get("share_internet"), d.get("report", settings["report"])
+    if type(m) is not int or m not in AUTO_OFF_CHOICES or not all(isinstance(x, bool) for x in (rb, si, rp)):
         raise ValueError("Bad options")
     changed = si != settings["share_internet"]
-    settings.update(auto_off=m, reset_button=rb, share_internet=si)
+    settings.update(auto_off=m, reset_button=rb, share_internet=si, report=rp)
     save_settings()
     apply_internet()
     if changed and ap_active():  # dnsmasq only re-reads its config when the hotspot restarts
@@ -812,7 +812,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/logs":
             self.send(200, {"log": logs()})
         elif self.path == "/api/report":
-            self.send(200, report())
+            self.send(200, report()) if settings["report"] else self.send(403, {"error": "Report a problem is turned off (Network tab, Safety options)"})
         else:
             self.send(404, {"error": "not found"})
 
@@ -911,7 +911,8 @@ textarea{width:100%;padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:va
 <option value="15">After 15 min with no one connected</option><option value="30">After 30 min with no one connected</option><option value="60">After 60 min with no one connected</option></select>
 <label class="chk"><input type="checkbox" id="resetbtn"><span>Network reset button<br><small style="color:var(--mute)">Hold USER for 15 s: Ethernet and WiFi go back to DHCP, hotspot back to smarthub / smarthub1 and on, dashboard password removed (3 beeps)</small></span></label>
 <label class="chk"><input type="checkbox" id="netshare"><span>Share internet with hotspot devices<br><small style="color:var(--mute)">Off: phones on the hotspot can open this dashboard but get no internet through the SmartHub. Changing it restarts the hotspot: rejoin it.</small></span></label>
-<button class="btn" onclick="post('options',{auto_off:+$('#autooff').value,reset_button:$('#resetbtn').checked,share_internet:$('#netshare').checked})">Save options</button>
+<label class="chk"><input type="checkbox" id="reportok"><span>Report a problem (Cytron support)<br><small style="color:var(--mute)">Shows the Report a problem card in the System tab. Off: the card is hidden and no report can be made.</small></span></label>
+<button class="btn" onclick="post('options',{auto_off:+$('#autooff').value,reset_button:$('#resetbtn').checked,share_internet:$('#netshare').checked,report:$('#reportok').checked})">Save options</button>
 <p class="note">Auto-off frees the dashboard port even if someone forgets to turn the hotspot off. Hotspot devices can never log in to the SmartHub's terminal (SSH is blocked for them).</p></section>
 <section class="card" id="password"><h2>Dashboard password</h2><p class="note" id="pwstate"></p>
 <div id="pwcur"><label>Current password</label><input name="current" type="password" autocomplete="current-password"></div>
@@ -999,9 +1000,9 @@ async function load(){try{S=await (await api('status')).json()}catch(e){return}
     d.state=='connected'?'g':'r')));
   $('#pill').textContent='Hotspot on · '+S.ap_ssid;
   if(!$('#ap [name=ssid]').value)$('#ap [name=ssid]').value=S.ap_ssid;
-  $('#defpw').hidden=!S.ap_default_pw;const pw=S.options&&S.options.pw_set;$('#pwcur').hidden=!pw;
+  $('#defpw').hidden=!S.ap_default_pw;$('#report').hidden=!!S.options&&S.options.report===false;const pw=S.options&&S.options.pw_set;$('#pwcur').hidden=!pw;
   $('#pwstate').textContent=pw?'Password on: people on the hotspot must log in.':'No password: anyone who joins the hotspot can open this dashboard and change the network.';$('#pwstate').classList.toggle('warn',!pw);
-  if(S.options&&!optset){optset=1;$('#autooff').value=S.options.auto_off;$('#resetbtn').checked=S.options.reset_button;$('#netshare').checked=S.options.share_internet}
+  if(S.options&&!optset){optset=1;$('#autooff').value=S.options.auto_off;$('#resetbtn').checked=S.options.reset_button;$('#netshare').checked=S.options.share_internet;$('#reportok').checked=S.options.report}
   $('#docker').replaceChildren(...(S.docker_error?[el('p','note',S.docker_error)]:S.containers.length?S.containers.map(crow):[el('p','note','No containers')]));
   const p3=['USB 3.0 port 1','USB 3.0 port 2'],u=S.usb,us=d=>d.name+(d.maker?' ('+d.maker+')':'')+' · '+d.speed;
   const rows=[];for(const p of p3){const ds=u.filter(d=>d.port==p);rows.push(...(ds.length?ds.map(d=>kv(p,us(d),'g')):[kv(p,'empty','',1)]))}
@@ -1100,7 +1101,8 @@ def selftest():
     for bad in ({"auto_off": 7, "reset_button": True, "share_internet": False},
                 {"auto_off": 15, "reset_button": "yes", "share_internet": False},
                 {"auto_off": True, "reset_button": True, "share_internet": False},
-                {"auto_off": 15, "reset_button": True}, {}):
+                {"auto_off": 15, "reset_button": True}, {},
+                {"auto_off": 15, "reset_button": True, "share_internet": False, "report": "off"}):
         try:
             set_options(bad)
             raise AssertionError(bad)
