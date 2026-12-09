@@ -18,7 +18,13 @@ DATA = {
     "scan": [{"ssid": "Factory-WiFi", "signal": 82, "security": "WPA2"}, {"ssid": "Office", "signal": 64, "security": "WPA2 WPA3"},
              {"ssid": "Guest", "signal": 40, "security": ""}],
     "internet": {"via": "eth0"},
-    "system": {"os": "Debian GNU/Linux 12 (bookworm)", "kernel": "6.6.51+rpt-rpi-2712", "image": "Raspberry Pi reference 2024-11-19",
+    "logs": {"log": "2026-12-09T09:12:03+08:00 smarthub python3[812]: SmartHub AP dashboard running - hold USER button 5 s to toggle AP\n"
+                    "2026-12-09T09:40:11+08:00 smarthub python3[812]: Dashboard open on http://192.168.4.1:80"},
+    "report": {"title": "SmartHub problem: 1000000012345678", "url": "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues/new",
+               "body": "**What went wrong?** (write here)\n\n\n| | |\n|---|---|\n| Serial | `1000000012345678` |\n"
+                       "| Product | IRIV-SH5-W432 |\n| Dashboard | %s |" % s.VERSION},
+    "system": {"serial": "1000000012345678", "time": {"now": "2026-12-09 09:41:27", "tz": "Asia/Kuala_Lumpur", "ntp": True, "rtc": "2026-12-09 01:41:27 UTC"},
+               "os": "Debian GNU/Linux 12 (bookworm)", "kernel": "6.6.51+rpt-rpi-2712", "image": "Raspberry Pi reference 2024-11-19",
                "uptime": "2d 5h 12m", "packages": 1532, "hostname": "smarthub",
                "hardware": [{"name": "Product", "ok": True, "code": "IRIV-SH5-W432",
                              "detail": "IRIV-SH5-W432 · IRIV SmartHub CM5 Wireless 4GB RAM 32GB eMMC"},
