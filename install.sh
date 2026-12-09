@@ -3,6 +3,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash
 # A failed board check asks "Skip this check?". Non-interactive: ... | sudo bash -s -- --force
 # Asks to install Beaver IoT (and Docker, if needed) if it's missing. Non-interactive: --beaver (install it) / --no-beaver
+# Cytron staff: --register records the serial number in the private repo Cytron-Industry/smarthub-units (asks for a token)
 set -euo pipefail
 REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta
 DIR=/opt/smarthub
@@ -10,7 +11,7 @@ DIR=/opt/smarthub
 ok()   { echo "  [OK]   $*"; }
 info() { echo "  [INFO] $*"; }
 fail() { echo "  [FAIL] $*"; echo "Aborted - nothing was changed."; exit 1; }  # only used before step 3
-FORCE=0; SKIPPED=0; BEAVER=ask
+FORCE=0; SKIPPED=0; BEAVER=ask; REGISTER=0
 BEAVER_IMAGE=milesight/beaver-iot
 BEAVER_TAR=https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/download/beaver-iot-usb/beaver-iot.tar.gz
 
@@ -65,10 +66,21 @@ beaver() {  # step 4: never fails the install - the dashboard is already running
   fi
 }
 
+register() {  # Cytron staff only: token typed here, passed to the dashboard's register command, never saved
+  local t=""
+  echo "== Recording this SmartHub for Cytron =="
+  if (exec </dev/tty) 2>/dev/null; then
+    read -r -s -p "         GitHub token (Cytron staff, not saved): " t </dev/tty || t=""
+    echo
+  fi
+  [ -n "$t" ] || { info "No token given - not recorded"; return 0; }
+  SMARTHUB_GH_TOKEN=$t python3 "$DIR/smarthub_ap.py" register || true  # never fails the install
+}
+
 main() {  # wrapped so a half-downloaded script never runs
   local arg
   for arg in "$@"; do
-    case $arg in --force) FORCE=1 ;; --beaver) BEAVER=yes ;; --no-beaver) BEAVER=no ;; esac
+    case $arg in --force) FORCE=1 ;; --beaver) BEAVER=yes ;; --no-beaver) BEAVER=no ;; --register) REGISTER=1 ;; esac
   done
   [ "$(id -u)" = 0 ] || { echo "Run with sudo:  curl -fsSL $REPO/install.sh | sudo bash"; exit 1; }
 
@@ -163,6 +175,7 @@ EOF
   ok "Service running"
   [ "$SKIPPED" = 0 ] || echo "  [WARN] Installed with skipped checks - button, LED, buzzer or hotspot may not work on this board"
   beaver "$([ "$port" = 80 ] && echo 9080 || echo 80)"  # same rule as BEAVER_PORT in smarthub_ap.py
+  [ "$REGISTER" = 0 ] || register
   echo
   echo "Done. Hold USER button 5 s -> join WiFi 'smarthub' (password smarthub1) -> open $url"
 }

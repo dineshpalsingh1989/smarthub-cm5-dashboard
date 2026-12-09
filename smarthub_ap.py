@@ -12,7 +12,8 @@ The web server only exists while the AP is on: AP off = port closed, free for ot
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
 Needs Raspberry Pi OS Bookworm+ (NetworkManager/nmcli, gpiozero preinstalled).
 """
-import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, socket, subprocess, sys, threading, time, types
+import base64, glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, socket, subprocess, sys, threading, time, types
+import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager profile names
@@ -23,6 +24,7 @@ SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces t
 DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": ""}  # auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
 VERSION = "V2.0-beta"
 REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
+UNITS_API = "https://api.github.com/repos/Cytron-Industry/smarthub-units/contents/units/"  # private: Cytron staff only
 # NetworkManager's hotspot DHCP server (dnsmasq) reads this dir; "dhcp-option=3" = give devices no gateway
 NO_INTERNET_FILE = "/etc/NetworkManager/dnsmasq-shared.d/smarthub-no-internet.conf"
 AUTO_OFF_CHOICES = (0, 5, 10, 15, 30, 60)
@@ -716,6 +718,32 @@ def system():
             "packages": pkgs, "hostname": read("/etc/hostname"), "hardware": hardware(), "software": apps}
 
 
+def register(token):  # Cytron staff (installer --register): one file per SN, so units never clash and re-installs show as history
+    y = system()
+    if y["serial"] == "unknown":
+        raise RuntimeError("No serial number found")
+    rec = {"serial": y["serial"], "product": y["hardware"][0].get("code") or y["hardware"][0]["detail"],
+           "eth0_mac": read("/sys/class/net/eth0/address"), "os": y["os"], "kernel": y["kernel"], "dashboard": VERSION,
+           "recorded": time.strftime("%Y-%m-%dT%H:%M:%S%z")}  # nothing about the customer's network or settings
+    h = {"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "User-Agent": "smarthub-installer"}
+    url = UNITS_API + rec["serial"] + ".json"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=20) as r:
+            sha = json.load(r)["sha"]  # already recorded: update it
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise RuntimeError({401: "GitHub token is wrong or expired", 403: "GitHub token has no access to Cytron-Industry/smarthub-units"}
+                               .get(e.code, "GitHub error %d" % e.code))
+        sha = None
+    body = {"message": "%s %s %s" % (rec["serial"], rec["product"], VERSION),
+            "content": base64.b64encode((json.dumps(rec, indent=2) + "\n").encode()).decode(), **({"sha": sha} if sha else {})}
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), h, method="PUT"), timeout=20).close()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError("GitHub refused the record (%d) - token needs Contents: write on Cytron-Industry/smarthub-units" % e.code)
+    return rec, "updated" if sha else "added"
+
+
 # ---------- Web server ----------
 ROUTES = {"/api/eth": set_eth, "/api/wifi": set_wifi, "/api/ap": set_ap, "/api/docker": set_docker, "/api/options": set_options,
           "/api/beaver": set_beaver, "/api/password": set_password, "/api/time": set_time, "/api/power": set_power,
@@ -1169,6 +1197,26 @@ def selftest():
             raise AssertionError(bad)
         except ValueError:
             pass
+    # register(): new SN -> PUT without sha; known SN -> PUT with its sha (update, keeps history)
+    real_open, real_system, sent = urllib.request.urlopen, system, []
+    def fake_open(req, timeout=0):
+        if req.get_method() == "PUT":
+            sent.append(json.loads(req.data))
+            return io.BytesIO(b"{}")
+        if known:
+            return io.BytesIO(b'{"sha": "abc"}')
+        raise urllib.error.HTTPError(req.full_url, 404, "", {}, None)
+    import io
+    globals()["system"] = lambda: {"serial": "33fd91f524ba6cb0", "os": "Debian 13", "kernel": "6.18",
+                                   "hardware": [{"name": "Product", "detail": "x", "code": "IRIV-SH5-W216"}]}
+    urllib.request.urlopen = fake_open
+    try:
+        for known in (False, True):
+            rec, how = register("t")
+            assert how == ("updated" if known else "added") and ("sha" in sent[-1]) == known
+            assert json.loads(base64.b64decode(sent[-1]["content"]))["product"] == "IRIV-SH5-W216"
+    finally:
+        urllib.request.urlopen, globals()["system"] = real_open, real_system
     print("selftest ok")
 
 
@@ -1187,4 +1235,11 @@ def main():
 
 
 if __name__ == "__main__":
-    selftest() if sys.argv[1:] == ["test"] else main()
+    if sys.argv[1:] == ["register"]:  # token from the installer, never saved
+        try:
+            r, how = register(os.environ.get("SMARTHUB_GH_TOKEN", ""))
+            print("  [OK]   Recorded for Cytron (%s): %s %s" % (how, r["serial"], r["product"]))
+        except (RuntimeError, OSError) as e:
+            sys.exit("  [INFO] Not recorded: %s" % e)
+    else:
+        selftest() if sys.argv[1:] == ["test"] else main()
