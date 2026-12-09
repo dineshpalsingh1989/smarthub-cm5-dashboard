@@ -2,7 +2,7 @@
 # IRIV SmartHub CM5 - AP dashboard installer / updater. Same command installs or updates:
 #   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash
 # A failed board check asks "Skip this check?". Non-interactive: ... | sudo bash -s -- --force
-# Asks to install Beaver IoT if it's missing. Non-interactive: --beaver (install it) / --no-beaver
+# Asks to install Beaver IoT (and Docker, if needed) if it's missing. Non-interactive: --beaver (install it) / --no-beaver
 set -euo pipefail
 REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta
 DIR=/opt/smarthub
@@ -29,7 +29,16 @@ ask_skip() {  # hardware/board check failed: let the user decide (or --force) in
 beaver() {  # step 4: never fails the install - the dashboard is already running
   local bport=$1 a=""
   echo "== 4/4 Beaver IoT =="
-  command -v docker >/dev/null || { info "Docker not installed - Beaver IoT needs Docker, skipped"; return 0; }
+  if ! command -v docker >/dev/null; then
+    if [ "$BEAVER" = ask ] && (exec </dev/tty) 2>/dev/null; then
+      read -r -p "         Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/N] " a </dev/tty || a=""
+      [[ $a == [yY]* ]] && BEAVER=yes || BEAVER=no
+    fi
+    [ "$BEAVER" = yes ] || { info "Docker not installed - Beaver IoT skipped (re-run with --beaver to install both)"; return 0; }
+    info "Installing Docker (a few minutes)..."
+    curl -fsSL https://get.docker.com | sh >/dev/null 2>&1 && command -v docker >/dev/null       || { info "Docker install failed - check internet, then re-run with --beaver"; return 0; }
+    ok "Docker installed"
+  fi
   # "created" = an earlier start failed (port busy): not really installed
   if docker ps -a --format '{{.Names}} {{.Image}} {{.State}}' 2>/dev/null | grep -v ' created$' | grep -Eq "^beaver-iot | $BEAVER_IMAGE"; then
     ok "Beaver IoT already installed"; return 0
@@ -63,6 +72,9 @@ main() {  # wrapped so a half-downloaded script never runs
   done
   [ "$(id -u)" = 0 ] || { echo "Run with sudo:  curl -fsSL $REPO/install.sh | sudo bash"; exit 1; }
 
+  echo
+  echo "/////////////// CYTRON SMARTHUB ///////////////"
+  echo
   echo "== 1/4 Checking device (nothing is changed yet) =="
   local model
   model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null || true)
