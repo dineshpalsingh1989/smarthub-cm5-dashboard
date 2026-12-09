@@ -3,7 +3,7 @@
 
 Hold USER button (GPIO4) 5 s -> AP "smarthub" / "smarthub1" on 192.168.4.1 (1 long beep).
 Hold again 5 s            -> AP off (2 short beeps). Error = 5 fast beeps.
-Keep holding to 15 s      -> network reset (3 beeps): eth0 + WiFi DHCP, hotspot smarthub/smarthub1 and on.
+Keep holding to 15 s      -> network reset (3 beeps): eth0 + WiFi DHCP, hotspot smarthub/smarthub1 and on, no dashboard password.
 Hotspot turns itself off after N minutes with no one connected (dashboard option, default 15).
 LED0 (GPIO20) flashes while the AP is on.
 Browse http://192.168.4.1:<SMARTHUB_PORT> while connected to the AP (default port 80).
@@ -12,7 +12,7 @@ The web server only exists while the AP is on: AP off = port closed, free for ot
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
 Needs Raspberry Pi OS Bookworm+ (NetworkManager/nmcli, gpiozero preinstalled).
 """
-import glob, ipaddress, json, os, pathlib, re, socket, subprocess, sys, threading, time
+import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, socket, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager profile names
@@ -20,7 +20,9 @@ PORT = int(os.environ.get("SMARTHUB_PORT", 80))  # 80 is taken if Beaver-IoT/doc
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILE = os.path.join(HERE, "logo.webp")
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
-DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False}  # auto_off: minutes, 0 = never
+DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": ""}  # auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
+VERSION = "V2.0-beta"
+REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
 # NetworkManager's hotspot DHCP server (dnsmasq) reads this dir; "dhcp-option=3" = give devices no gateway
 NO_INTERNET_FILE = "/etc/NetworkManager/dnsmasq-shared.d/smarthub-no-internet.conf"
 AUTO_OFF_CHOICES = (0, 5, 10, 15, 30, 60)
@@ -54,12 +56,64 @@ def set_options(d):
         raise ValueError("Bad options")
     changed = si != settings["share_internet"]
     settings.update(auto_off=m, reset_button=rb, share_internet=si)
-    with open(SETTINGS_FILE + ".tmp", "w") as f:
-        json.dump(settings, f)
-    os.replace(SETTINGS_FILE + ".tmp", SETTINGS_FILE)  # atomic: power loss never leaves a half-written file
+    save_settings()
     apply_internet()
     if changed and ap_active():  # dnsmasq only re-reads its config when the hotspot restarts
         threading.Timer(1, nm, ("con", "up", AP)).start()
+
+
+def save_settings():
+    with open(SETTINGS_FILE + ".tmp", "w") as f:
+        json.dump(settings, f)
+    os.replace(SETTINGS_FILE + ".tmp", SETTINGS_FILE)  # atomic: power loss never leaves a half-written file
+
+
+# ---------- Dashboard password (optional) ----------
+sessions = set()                # login cookies; cleared when the hotspot goes off or the password changes
+login_lock = threading.Lock()   # one guess at a time, 1 s per wrong guess: slows password guessing
+OPEN_PATHS = ("/", "/logo.webp", "/api/login")
+
+
+def pw_hash(pw, salt=None):
+    salt = salt or secrets.token_hex(8)
+    return salt + "$" + hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100000).hex()
+
+
+def pw_ok(pw):
+    h = settings["pw_hash"]
+    return not h or hmac.compare_digest(pw_hash(pw, h.split("$")[0]), h)
+
+
+def needs_login(path, cookie):
+    if not settings["pw_hash"] or path in OPEN_PATHS:
+        return False
+    m = re.search(r"(?:^|;)\s*sh=([0-9a-f]{32})(?:;|$)", cookie or "")
+    return not (m and m.group(1) in sessions)
+
+
+def login(d):  # -> new session token
+    with login_lock:
+        if not settings["pw_hash"] or not pw_ok(str(d.get("password", ""))):
+            time.sleep(1)
+            raise ValueError("Wrong password")
+        t = secrets.token_hex(16)
+        sessions.add(t)
+        return t
+
+
+def set_password(d):
+    cur, new = d.get("current", ""), d.get("new", "")
+    if not isinstance(cur, str) or not isinstance(new, str):
+        raise ValueError("Bad password")
+    with login_lock:
+        if not pw_ok(cur):
+            time.sleep(1)
+            raise ValueError("Current password is wrong")
+    if new and not 8 <= len(new) <= 64:
+        raise ValueError("Password 8-64 characters, or leave it blank for no password")
+    settings["pw_hash"] = pw_hash(new) if new else ""
+    save_settings()
+    sessions.clear()  # everyone logs in again with the new password
 
 
 def apply_internet():
@@ -137,7 +191,10 @@ def net_reset():  # USER held 15 s: undo network changes that can lock you out (
         ensure_ap()
         nm("con", "modify", AP, "ssid", "smarthub", "wifi-sec.psk", "smarthub1")
         nm("con", "up", AP) if ap_active() else ap_on()  # re-up applies the default name/password
-        print("Network reset: eth0 + WiFi DHCP, hotspot smarthub/smarthub1", flush=True)
+        settings["pw_hash"] = ""  # a forgotten dashboard password is a lock-out too
+        save_settings()
+        sessions.clear()
+        print("Network reset: eth0 + WiFi DHCP, hotspot smarthub/smarthub1, dashboard password removed", flush=True)
     except Exception as e:
         print("Network reset failed:", e, flush=True)
         buzzer.beep(0.05, 0.05, 5)
@@ -212,6 +269,7 @@ def web(on):  # open the dashboard port only while the AP is up; close it (free 
         server.shutdown()
         server.server_close()
         server = None
+        sessions.clear()
         print("Dashboard closed, port %d is free" % PORT, flush=True)
 
 
@@ -359,7 +417,7 @@ def status():
     except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:  # e.g. docker daemon stopped
         ctrs, derr = [], "Docker error: " + str(e)
     return {"ap": ap_active(), "ap_ssid": ssid, "ap_default_pw": default_pw, "devices": devs, "containers": ctrs, "docker_error": derr,
-            "usb": usb_devices(), "options": settings,
+            "usb": usb_devices(), "options": {**{k: v for k, v in settings.items() if k != "pw_hash"}, "pw_set": bool(settings["pw_hash"])},
             "beaver": {"installed": beaver_installed(ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT}}
 
 
@@ -571,6 +629,65 @@ SOFTWARE = [("Docker", ["docker", "--version"]), ("Docker Compose", ["docker", "
             ("Mosquitto MQTT", ["mosquitto", "-h"]), ("Nginx", ["nginx", "-v"]), ("Git", ["git", "--version"])]
 
 
+def serial():  # unique per CM5, burned into the chip at the factory
+    m = re.search(r"^Serial\s*:\s*(\w+)", read("/proc/cpuinfo"), re.M)
+    return m.group(1) if m else read("/proc/device-tree/serial-number") or "unknown"
+
+
+def out(cmd, timeout=10):  # stdout of a command, "" if it is missing or fails
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def time_info():
+    time.tzset()  # pick up a time zone changed since we started
+    td = dict(l.split("=", 1) for l in out(["timedatectl", "show"]).splitlines() if "=" in l)
+    rtc = read("/sys/class/rtc/rtc0/date")
+    return {"now": time.strftime("%Y-%m-%d %H:%M:%S"), "tz": td.get("Timezone", "unknown"),
+            "ntp": td.get("NTPSynchronized") == "yes", "rtc": rtc + " " + read("/sys/class/rtc/rtc0/time") + " UTC" if rtc else "no RTC"}
+
+
+def set_time(d):  # phone's time + time zone; the clock is only set when there is no internet time
+    tz, t = d.get("tz"), d.get("epoch")
+    if not isinstance(tz, str) or not re.fullmatch(r"[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*", tz) \
+            or not os.path.isfile("/usr/share/zoneinfo/" + tz):
+        raise ValueError("Unknown time zone")
+    if type(t) is not int or not 1700000000 < t < 4102444800:
+        raise ValueError("Bad time")
+    if subprocess.run(["timedatectl", "set-timezone", tz], capture_output=True, timeout=10).returncode:
+        raise RuntimeError("Could not set the time zone")
+    if not time_info()["ntp"]:
+        subprocess.run(["date", "-s", "@%d" % t], capture_output=True, timeout=10, check=True)
+        subprocess.run(["hwclock", "-w"], capture_output=True, timeout=10)  # also into the RTC so it survives power off; skip if missing
+
+
+def set_power(d):
+    a = {"reboot": "reboot", "poweroff": "poweroff"}.get(d.get("action"))
+    if not a:
+        raise ValueError("Unknown action")
+    threading.Timer(1, subprocess.run, (["systemctl", a],)).start()  # after the reply is sent
+
+
+def logs(n=200):
+    return out(["journalctl", "-u", "smarthub-ap", "-n", str(n), "--no-pager", "-o", "short-iso"]) or "No log found"
+
+
+def report():  # problem report for a GitHub issue: no passwords, no IP addresses
+    y, st = system(), status()
+    prod = next((h["detail"] for h in y["hardware"] if h["name"] == "Product"), "unknown")
+    bad = "; ".join(h["name"] + ": " + h["detail"] for h in y["hardware"] if h["ok"] is False) or "none"
+    ctrs = ", ".join(c["name"] + " " + c["state"] for c in st["containers"]) or st["docker_error"] or "none"
+    body = "\n".join([
+        "**What went wrong?** (write here)", "", "",
+        "| | |", "|---|---|", "| Serial | `%s` |" % y["serial"], "| Product | %s |" % prod, "| Dashboard | %s |" % VERSION,
+        "| OS | %s, kernel %s |" % (y["os"], y["kernel"]), "| Uptime | %s |" % y["uptime"], "| Hardware problems | %s |" % bad,
+        "| Network | %s |" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "| Docker | %s |" % ctrs,
+        "", "<details><summary>Last log lines</summary>", "", "```", logs(25), "```", "</details>"])
+    return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new"}
+
+
 def system():
     up = float(read("/proc/uptime", "0").split()[0] or 0)
     osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?$', read("/etc/os-release"), re.M))
@@ -582,14 +699,14 @@ def system():
         pkgs = len(subprocess.run(["dpkg-query", "-f", ".\n", "-W"], capture_output=True, text=True, timeout=20).stdout.split())
     except (OSError, subprocess.TimeoutExpired):
         pkgs = None
-    return {"os": osr.get("PRETTY_NAME", "unknown"), "kernel": os.uname().release if hasattr(os, "uname") else "",
+    return {"serial": serial(), "time": time_info(), "os": osr.get("PRETTY_NAME", "unknown"), "kernel": os.uname().release if hasattr(os, "uname") else "",
             "image": read("/etc/rpi-issue").split("\n")[0], "uptime": "%dd %dh %dm" % (up // 86400, up % 86400 // 3600, up % 3600 // 60),
             "packages": pkgs, "hostname": read("/etc/hostname"), "hardware": hardware(), "software": apps}
 
 
 # ---------- Web server ----------
 ROUTES = {"/api/eth": set_eth, "/api/wifi": set_wifi, "/api/ap": set_ap, "/api/docker": set_docker, "/api/options": set_options,
-          "/api/beaver": set_beaver,
+          "/api/beaver": set_beaver, "/api/password": set_password, "/api/time": set_time, "/api/power": set_power,
           "/api/ap/off": lambda d: threading.Timer(1, ap_off).start()}
 
 
@@ -617,10 +734,12 @@ def request_problem(h, post):  # h: request headers. Blocks other websites and D
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 10  # hang up on clients that go silent, so stalled connections can't pile up
-    def send(self, code, body, ctype="application/json"):
+    def send(self, code, body, ctype="application/json", cookie=None):
         b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body)).encode()
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if cookie:
+            self.send_header("Set-Cookie", "sh=%s; Path=/; HttpOnly; SameSite=Strict" % cookie)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -631,6 +750,8 @@ class Handler(BaseHTTPRequestHandler):
         bad = request_problem(self.headers, post)
         if bad:
             return self.send(bad[0], {"error": bad[1]})
+        if needs_login(self.path, self.headers.get("Cookie")):
+            return self.send(401, {"error": "Log in first"})
         return True
 
     def do_GET(self):
@@ -648,6 +769,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, system())
         elif self.path == "/api/internet":
             self.send(200, {"via": internet()})
+        elif self.path == "/api/logs":
+            self.send(200, {"log": logs()})
+        elif self.path == "/api/report":
+            self.send(200, report())
         else:
             self.send(404, {"error": "not found"})
 
@@ -655,10 +780,15 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed(post=True):
             return
         fn = ROUTES.get(self.path)
-        if not fn:
+        if not fn and self.path != "/api/login":
             return self.send(404, {"error": "not found"})
         try:
-            fn(json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"))
+            d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if not isinstance(d, dict):
+                raise ValueError("JSON object expected")
+            if self.path == "/api/login":
+                return self.send(200, {"ok": True}, cookie=login(d))
+            fn(d)
             self.send(200, {"ok": True})
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
             self.send(400, {"error": str(e)})
@@ -710,10 +840,15 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--red);color:#fff}
 footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 [hidden]{display:none!important}
+.locked nav,.locked main>:not(#login),body:not(.locked) #login{display:none!important}
+pre.log{font-size:11.5px;max-height:320px;overflow:auto;background:var(--bg);padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
+textarea{width:100%;padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
 </style></head><body>
 <header><div class="top"><img src="/logo.webp" alt="Cytron Technologies"><h1>SmartHub CM5<small>Network dashboard</small></h1><span class="pill" id="pill">Hotspot on</span></div>
 <nav><button class="on" data-go="net">Network</button><button data-go="dev">Devices</button><button data-go="sys">System</button></nav></header>
 <main>
+<section class="card" id="login"><h2>Log in</h2><label for="lpw">Dashboard password</label><input id="lpw" type="password" autocomplete="current-password" onkeydown="if(event.key=='Enter')dologin()">
+<button class="btn" onclick="dologin()">Log in</button><p class="note">Forgot it? Hold the USER button for 15 s (network reset): this removes the dashboard password.</p></section>
 <div class="tiles" id="tiles"></div>
 
 <div data-tab="net">
@@ -734,10 +869,15 @@ footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 <label for="autooff">Turn the hotspot off automatically</label><select id="autooff">
 <option value="0">Never</option><option value="5">After 5 min with no one connected</option><option value="10">After 10 min with no one connected</option>
 <option value="15">After 15 min with no one connected</option><option value="30">After 30 min with no one connected</option><option value="60">After 60 min with no one connected</option></select>
-<label class="chk"><input type="checkbox" id="resetbtn"><span>Network reset button<br><small style="color:var(--mute)">Hold USER for 15 s: Ethernet and WiFi go back to DHCP, hotspot back to smarthub / smarthub1 and on (3 beeps)</small></span></label>
+<label class="chk"><input type="checkbox" id="resetbtn"><span>Network reset button<br><small style="color:var(--mute)">Hold USER for 15 s: Ethernet and WiFi go back to DHCP, hotspot back to smarthub / smarthub1 and on, dashboard password removed (3 beeps)</small></span></label>
 <label class="chk"><input type="checkbox" id="netshare"><span>Share internet with hotspot devices<br><small style="color:var(--mute)">Off: phones on the hotspot can open this dashboard but get no internet through the SmartHub. Changing it restarts the hotspot: rejoin it.</small></span></label>
 <button class="btn" onclick="post('options',{auto_off:+$('#autooff').value,reset_button:$('#resetbtn').checked,share_internet:$('#netshare').checked})">Save options</button>
 <p class="note">Auto-off frees the dashboard port even if someone forgets to turn the hotspot off. Hotspot devices can never log in to the SmartHub's terminal (SSH is blocked for them).</p></section>
+<section class="card" id="password"><h2>Dashboard password</h2><p class="note" id="pwstate"></p>
+<div id="pwcur"><label>Current password</label><input name="current" type="password" autocomplete="current-password"></div>
+<label>New password (8-64 characters, blank = no password)</label><input name="new" type="password" autocomplete="new-password">
+<button class="btn" onclick="send('password');$$('#password input').forEach(i=>i.value='')">Save password</button>
+<p class="note">Forgot it? Hold USER for 15 s (network reset): this removes the password.</p></section>
 </div>
 
 <div data-tab="dev" hidden>
@@ -748,7 +888,17 @@ footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 
 <div data-tab="sys" hidden>
 <section class="card"><h2>Hardware check <button class="btn ghost sm" style="margin:0" onclick="sysload()">Check again</button></h2><div id="hw">Loading...</div></section>
-<section class="card"><h2>System</h2><div id="sys">Loading...</div></section>
+<section class="card"><h2>System</h2><div id="sys">Loading...</div>
+<button class="btn ghost sm" onclick="power('reboot')">Restart</button><button class="btn red sm" onclick="power('poweroff')">Shut down</button></section>
+<section class="card" id="time"><h2>Date and time</h2><div id="tm">Loading...</div>
+<button class="btn ghost" onclick="post('time',{epoch:Math.floor(Date.now()/1000),tz:Intl.DateTimeFormat().resolvedOptions().timeZone})">Use this phone's time and time zone</button>
+<p class="note">With internet the SmartHub keeps its own clock right; then only the time zone changes.</p></section>
+<section class="card" id="report"><h2>Report a problem</h2>
+<p class="note">Makes a report for Cytron support on GitHub: serial number, product, versions, hardware check and the last log lines. No passwords or IP addresses.</p>
+<button class="btn ghost" onclick="mkreport()">Make report</button><div id="rep" hidden><label for="rept">Write what went wrong at the top</label><textarea id="rept" rows="12"></textarea>
+<button class="btn" onclick="sendreport()">Open GitHub to send it</button><button class="btn ghost" onclick="$('#rept').select();document.execCommand('copy');toast('Copied')">Copy text</button>
+<p class="note warn">GitHub issues are public: check the text first. GitHub needs internet on your phone: if it doesn't open, turn off WiFi (use mobile data) and press it again.</p></div></section>
+<section class="card"><h2>Log <button class="btn ghost sm" style="margin:0" onclick="showlog()">Show</button></h2><pre class="log" id="log" hidden></pre></section>
 <section class="card"><h2>Software</h2><div id="sw">Loading...</div></section>
 </div>
 </main>
@@ -770,13 +920,21 @@ $$('.ipf').forEach(e=>{e.innerHTML=`<label>IP address</label><div class="seg"><b
   e.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{e.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x==b));
     e.querySelector('[name=mode]').value=b.dataset.m;e.querySelector('.static').hidden=b.dataset.m!='static'})});
 function toast(t,err){const m=$('#toast');m.textContent=t;m.className='show'+(err?' err':'');clearTimeout(tt);tt=setTimeout(()=>m.className='',4000)}
+async function api(p,o){const r=await fetch('/api/'+p,o);if(r.status==401){document.body.classList.add('locked');throw 0}return r}  // 401 = password set: show Log in
 async function post(path,data){
-  try{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();
+  try{const r=await api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();
     if(r.ok){toast('Saved \u2713');setTimeout(load,2000)}else toast(j.error,1)}
-  catch(e){toast('Connection lost - SmartHub is switching network',1)}}
+  catch(e){if(e!==0)toast('Connection lost - SmartHub is switching network',1)}}
+async function dologin(){try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#lpw').value})});
+  if(!r.ok)return toast((await r.json()).error,1);$('#lpw').value='';document.body.classList.remove('locked');load();sysload()}catch(e){toast('Connection lost',1)}}
+function power(a){if(confirm(a=='reboot'?'Restart the SmartHub? The hotspot goes off: hold USER 5 s to turn it on again.':'Shut down the SmartHub? To start it again, unplug the power and plug it back in.'))post('power',{action:a})}
+let RP;async function mkreport(){toast('Making report...');try{RP=await (await api('report')).json()}catch(e){return}$('#rept').value=RP.body;$('#rep').hidden=false;toast('Report ready')}
+function sendreport(){let b=$('#rept').value;while(b.length>200&&encodeURIComponent(b).length>6500)b=b.slice(0,-200);  // GitHub refuses very long links
+  window.open(RP.url+'?title='+encodeURIComponent(RP.title)+'&body='+encodeURIComponent(b),'_blank')}
+async function showlog(){try{$('#log').textContent=(await (await api('logs')).json()).log}catch(e){return}$('#log').hidden=false;$('#log').scrollTop=1e9}
 function send(id){const d={};$$('#'+id+' [name]').forEach(e=>d[e.name]=e.value);post(id,d)}
 async function scan(){toast('Searching...');
-  try{const l=await (await fetch('/api/scan')).json();
+  try{const l=await (await api('scan')).json();
     $('#wifi [name=ssid]').replaceChildren(...l.map(w=>new Option(w.ssid+'  ('+w.signal+'%, '+(w.security||'open')+')',w.ssid)));
     toast(l.length+' networks found')}catch(e){toast('Search failed - try again',1)}}
 function kv(k,v,dot,muted){const r=el('div','kv'),b=el('b');if(dot!==undefined)b.append(el('i','dot '+dot));b.append(k);
@@ -796,12 +954,13 @@ function tiles(){const dv=n=>(S.devices||[]).find(x=>x.device==n)||{},e=dv('eth0
     tile('Docker',S.docker_error?'not available':run+' of '+cs.length+' running',S.docker_error?'':bad?'r':'g',['dev','#docker']),
     tile('CPU temperature',t?t.detail:'...',t?(t.ok?'g':'r'):'',['sys','#hw']),
     tile('Hardware',Y?(iss==1?bad1[0].name:iss?iss+' issues':'All OK'):'...',Y?(iss?'r':'g'):'',['sys','#hw']))}  // 1 issue: say which
-async function load(){try{S=await (await fetch('/api/status')).json()}catch(e){return}
+async function load(){try{S=await (await api('status')).json()}catch(e){return}
   $('#status').replaceChildren(...S.devices.map(d=>kv(d.device,d.state+(d.connection?' · '+d.connection:'')+(ip(d)?' · '+ip(d):''),
     d.state=='connected'?'g':'r')));
   $('#pill').textContent='Hotspot on · '+S.ap_ssid;
   if(!$('#ap [name=ssid]').value)$('#ap [name=ssid]').value=S.ap_ssid;
-  $('#defpw').hidden=!S.ap_default_pw;
+  $('#defpw').hidden=!S.ap_default_pw;const pw=S.options&&S.options.pw_set;$('#pwcur').hidden=!pw;
+  $('#pwstate').textContent=pw?'Password on: people on the hotspot must log in.':'No password: anyone who joins the hotspot can open this dashboard and change the network.';$('#pwstate').classList.toggle('warn',!pw);
   if(S.options&&!optset){optset=1;$('#autooff').value=S.options.auto_off;$('#resetbtn').checked=S.options.reset_button;$('#netshare').checked=S.options.share_internet}
   $('#docker').replaceChildren(...(S.docker_error?[el('p','note',S.docker_error)]:S.containers.length?S.containers.map(crow):[el('p','note','No containers')]));
   const p3=['USB 3.0 port 1','USB 3.0 port 2'],u=S.usb,us=d=>d.name+(d.maker?' ('+d.maker+')':'')+' · '+d.speed;
@@ -809,7 +968,7 @@ async function load(){try{S=await (await fetch('/api/status')).json()}catch(e){r
   const u2=u.filter(d=>!p3.includes(d.port));rows.push(...(u2.length?u2.map(d=>kv(d.port,us(d),'g')):[kv('USB 2.0 ports','empty','',1)]));
   $('#usb').replaceChildren(...rows);tiles();bvr();netload()}
 async function netload(){if(netbusy)return;netbusy=1;  // the check can take seconds when there is no internet
-  try{net=(await (await fetch('/api/internet')).json()).via}catch(e){}netbusy=0;tiles();bvr()}
+  try{net=(await (await api('internet')).json()).via}catch(e){}netbusy=0;tiles();bvr()}
 function bvr(){const b=S.beaver,x=$('#beaver');if(!b)return;
   if(S.docker_error)return x.replaceChildren(el('p','note','Beaver IoT runs in Docker. '+S.docker_error));
   if(b.installed){const a=ip((S.devices||[]).find(d=>d.device=='eth0'));
@@ -830,10 +989,11 @@ function crow(c){const r=el('div','ctr'),k=ccls(c),h=el('div');
   return r}
 async function dock(name,action){if(action=='stop'&&!confirm('Stop '+name+'?'))return;toast(action+' '+name+'... please wait');await post('docker',{name,action})}
 async function sysload(){$('#hw').textContent='Checking...';
-  try{Y=await (await fetch('/api/system')).json()}catch(e){return}
+  try{Y=await (await api('system')).json()}catch(e){return}
   const pr=Y.hardware.find(h=>h.code);if(pr)$('.top h1 small').textContent=pr.code+' · Network dashboard';  // e.g. IRIV-SH5-W432
   $('#hw').replaceChildren(...Y.hardware.map(h=>kv(h.name,h.detail,h.ok===true?'g':h.ok===false?'r':'',h.ok===null)));
-  $('#sys').replaceChildren(kv('OS',Y.os),kv('Kernel',Y.kernel),kv('OS image',Y.image||'unknown'),kv('Hostname',Y.hostname),
+  const T=Y.time;$('#tm').replaceChildren(kv('SmartHub time',T.now),kv('Time zone',T.tz),kv('Internet time',T.ntp?'yes, synced':'no',T.ntp?'g':'a'),kv('RTC clock',T.rtc));
+  $('#sys').replaceChildren(kv('Serial number',Y.serial),kv('OS',Y.os),kv('Kernel',Y.kernel),kv('OS image',Y.image||'unknown'),kv('Hostname',Y.hostname),
     kv('Uptime',Y.uptime),kv('Packages installed',String(Y.packages??'unknown')));
   $('#sw').replaceChildren(...Y.software.map(a=>kv(a.name,a.version||'not installed',a.version?'g':'',!a.version)));tiles()}
 load();sysload();setInterval(()=>{if(!document.hidden)load()},10000);  // no polling while the tab is in the background
@@ -959,6 +1119,44 @@ def selftest():
                          ({"Content-Type": "text/plain"}, 415),         # cross-site "simple" request
                          ({"Content-Length": "99999999"}, 413), ({"Content-Length": "x"}, 413)):
         assert request_problem({**ok, **change}, True)[0] == code, change
+    saved = settings["pw_hash"]
+    try:  # dashboard password: hash check and which requests need a login cookie
+        assert not needs_login("/api/status", None)                  # no password set: open
+        settings["pw_hash"] = pw_hash("secret123")
+        assert pw_ok("secret123") and not pw_ok("secret124") and not pw_ok("")
+        assert pw_hash("secret123") != settings["pw_hash"]          # random salt
+        assert needs_login("/api/status", None) and needs_login("/api/eth", "sh=" + "0" * 32)
+        assert not needs_login("/", None) and not needs_login("/api/login", None)
+        t = secrets.token_hex(16)
+        sessions.add(t)
+        assert not needs_login("/api/status", "a=1; sh=" + t) and needs_login("/api/status", "sh=" + t + "x")
+        sessions.discard(t)
+        for bad in ({"current": "wrong", "new": "whatever1"}, {"current": 5}):  # refused before anything is saved
+            try:
+                set_password(bad)
+                raise AssertionError(bad)
+            except ValueError:
+                pass
+    finally:
+        settings["pw_hash"] = saved
+    try:
+        set_password({"current": "", "new": "short"})
+        raise AssertionError("short password")
+    except ValueError:
+        pass
+    for bad in ({"tz": "../../etc/passwd", "epoch": 1800000000}, {"tz": "Asia/Kuala_Lumpur", "epoch": "now"},
+                {"tz": "Asia/Kuala_Lumpur", "epoch": 5}, {"epoch": 1800000000}):
+        try:
+            set_time(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
+    for bad in ({"action": "halt"}, {}):
+        try:
+            set_power(bad)
+            raise AssertionError(bad)
+        except ValueError:
+            pass
     print("selftest ok")
 
 

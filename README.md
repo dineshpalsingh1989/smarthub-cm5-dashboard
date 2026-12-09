@@ -32,6 +32,11 @@
 | 👁 | Show/Hide button on password boxes | Network tab |
 | 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
 | 📦 | Installer asks "Install Beaver IoT now? [y/N]" if it's missing | Install |
+| 🔑 | Dashboard password (optional): people on the hotspot must log in | Network tab |
+| 🏷️ | Serial number of each SmartHub (unique, from the CM5 chip) | System tab |
+| 🆘 | Report a problem: ready-made GitHub issue with serial, versions and log | System tab |
+| 📜 | Log, Restart and Shut down buttons | System tab |
+| 🕒 | Date, time zone and RTC clock; set them from your phone | System tab |
 | ✅ | Automatic tests on every GitHub update | GitHub Actions |
 
 ### 1 · A new dashboard: overview tiles and three tabs
@@ -73,7 +78,7 @@ Find them in the **Network** tab, card **Safety options**. They are saved on the
 | Option | Default | What it does |
 |---|---|---|
 | **Turn the hotspot off automatically** | After 15 min with no one connected | When no phone or laptop has been on the hotspot for that long, the SmartHub turns it off by itself (2 short beeps, LED0 off) and the dashboard port is freed. Choose 5, 10, 15, 30 or 60 min, or *Never*. |
-| **Network reset button** | On | Keep holding **USER for 15 seconds** (past the 5 s beep) to rescue a SmartHub you can't reach: Ethernet and WiFi go back to **DHCP**, and the hotspot goes back to **`smarthub` / `smarthub1`** and turns on. You hear **3 beeps**. Saved WiFi networks are kept. Untick it if nobody should be able to reset the network from the button. |
+| **Network reset button** | On | Keep holding **USER for 15 seconds** (past the 5 s beep) to rescue a SmartHub you can't reach: Ethernet and WiFi go back to **DHCP**, and the hotspot goes back to **`smarthub` / `smarthub1`** and turns on. The dashboard password is removed. You hear **3 beeps**. Saved WiFi networks are kept. Untick it if nobody should be able to reset the network from the button. Then a forgotten dashboard password can only be cleared over SSH: `sudo systemctl stop smarthub-ap`, set `"pw_hash": ""` in `settings.json` next to `smarthub_ap.py`, `sudo systemctl start smarthub-ap`. |
 | **Share internet with hotspot devices** | Off | Off: phones on the hotspot can open the dashboard but get no internet through the SmartHub. Turn it on only if hotspot devices need internet. Changing it restarts the hotspot, so rejoin it. |
 
 How the button works now:
@@ -125,6 +130,21 @@ How the button works now:
 - **Product code in the Hardware check.** The SmartHub reads its RAM and eMMC size and shows its Cytron variant, for example **IRIV-SH5-W432** (Wireless, 4GB RAM, 32GB eMMC), also under the title. Variants: W216, W432, W864, W1664.
 - **Beaver IoT install that can't start is reported.** If port 9080 or 1883 is already used (for example by Mosquitto), the dashboard and installer now say so and offer the install again, instead of showing Beaver as installed when it never started.
 
+### 9 · Password, serial number, problem report, log, time
+
+<p align="center"><img src="docs/v2-support.svg" alt="Log in card, System card with serial number and Restart / Shut down, Report a problem card" width="760"></p>
+
+- **Dashboard password** (Network tab, off by default). Once set, anyone who joins the hotspot must log in before they can see or change anything. Forgot it? Hold USER for **15 s** (network reset): this also removes the dashboard password. The password is stored hashed (PBKDF2), never in plain text, and wrong guesses are slowed to one per second. Logins end when the hotspot turns off or the password changes.
+- **Serial number** (System tab). Every CM5 has a unique serial burned into the chip at the factory, for example `1000000012345678`. It can't be changed and no two SmartHubs share it, so a problem report always traces back to one unit.
+- **Report a problem** (System tab). Press **Make report**, write what went wrong at the top, then **Open GitHub to send it**. GitHub opens a new issue already filled in: serial, product code, dashboard and OS version, uptime, hardware problems, network and Docker state, and the last 25 log lines. It never includes passwords or IP addresses. GitHub issues are **public**, so check the text before sending. The phone needs internet for GitHub: if it doesn't open, turn off WiFi to use mobile data and press it again.
+
+  <p align="center"><img src="docs/v2-report-flow.svg" alt="Phone makes report, SmartHub adds serial and log, customer sends it, it appears in GitHub Issues" width="760"></p>
+
+  - **Where reports go:** [Issues → "SmartHub problem"](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues?q=is%3Aissue+%22SmartHub+problem%22). Each title is `SmartHub problem: <serial>`; search for a serial to see every report from that unit.
+- **Log** (System tab). **Show** lists the dashboard's last 200 log lines (`journalctl -u smarthub-ap`).
+- **Restart / Shut down** (System tab), each asks first. After a restart the hotspot is off: hold USER 5 s to turn it on. After a shut down, unplug the power and plug it back in to start.
+- **Date and time** (System tab). Shows the SmartHub time, time zone, whether it gets internet time, and the RTC clock. **Use this phone's time and time zone** sets the time zone, and also sets the clock (and the RTC) when the SmartHub has no internet time.
+
 ### See it
 
 <p align="center"><img src="docs/v2-screens.png" alt="V2.0 dashboard: Network, Devices and System tabs" width="800"><br><sub>Network, Devices and System tabs (sample data)</sub></p>
@@ -152,6 +172,7 @@ How the button works now:
 | Internet sharing for hotspot devices | Always on | Switch, off by default |
 | Internet check + Beaver IoT install (internet or USB pendrive) | ❌ | ✅ |
 | Tappable tiles, Show/Hide passwords, Beaver web + MQTT address | ❌ | ✅ |
+| Dashboard password, serial number, problem report, log, restart, date/time | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
 
 ---
@@ -258,7 +279,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
 
 The **USER** button is on the right side, next to the USB 3.0 ports. Keep holding until you hear **one long beep**, then let go. **LED0 starts flashing** while the hotspot is on.
 
-> 🛟 **Locked out?** Keep holding **USER for 15 seconds** until you hear **3 beeps**: Ethernet and WiFi go back to DHCP, and the hotspot goes back to `smarthub` / `smarthub1`. See [Safety options](#4--safety-options-auto-off-and-network-reset).
+> 🛟 **Locked out?** Keep holding **USER for 15 seconds** until you hear **3 beeps**: Ethernet and WiFi go back to DHCP, and the hotspot goes back to `smarthub` / `smarthub1`, with no dashboard password. See [Safety options](#4--safety-options-auto-off-and-network-reset).
 
 ---
 
@@ -322,7 +343,8 @@ The dashboard is mainly for **seeing and setting up the SmartHub's network** wit
 | **Network · Hotspot** | Change the hotspot name and password, or **Turn off hotspot** |
 | **Network · Safety options** | Auto-off time, network reset button, internet sharing |
 | **Devices** | USB ports, and Docker containers: 🟢 running, ⚪ stopped, 🔴 error. **Start**, **Stop** or **Restart** them. **Beaver IoT:** install from the internet or a USB pendrive |
-| **System** | Hardware check, OS and software versions |
+| **Network · Dashboard password** | Set, change or remove the login password |
+| **System** | Hardware check, serial number, OS and software versions, **Restart** / **Shut down**, date and time, **Report a problem**, log |
 
 **Good to know**
 
