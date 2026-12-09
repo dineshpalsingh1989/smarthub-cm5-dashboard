@@ -177,7 +177,7 @@ How the button works now:
 
 ### Tested on real hardware (9 Dec 2026)
 
-IRIV SmartHub CM5 (Compute Module 5 Rev 1.0), Raspberry Pi OS **trixie** (Debian 13), kernel 6.18:
+IRIV SmartHub CM5 **IRIV-SH5-W216** (Compute Module 5 Rev 1.0, 2 GB RAM, 16 GB eMMC), Raspberry Pi OS **trixie** (Debian 13), kernel 6.18:
 
 | Test | Result |
 |---|---|
@@ -187,12 +187,19 @@ IRIV SmartHub CM5 (Compute Module 5 Rev 1.0), Raspberry Pi OS **trixie** (Debian
 | Hold USER 5 s: hotspot on, beep, LED0 blinks | ✅ |
 | Phone joins `smarthub` and opens the dashboard at `http://192.168.4.1` | ✅ |
 | Hotspot off: dashboard port closed, WiFi goes back to the saved network | ✅ |
+| Auto-off: hotspot turns itself off after 15 min with nobody connected | ✅ |
 | Hotspot firewall loaded (Beaver, MQTT and other apps dropped on the hotspot); put back within 30 s if removed | ✅ |
 | SSH blocked for hotspot devices (`DenyUsers *@192.168.4.0/24`) | ✅ rule in place |
+| Internet switch off: hotspot DHCP gives phones no gateway | ✅ |
 | 15 s network reset: Ethernet + WiFi to DHCP, hotspot back to `smarthub` / `smarthub1` | ✅ (reset run from software) |
+| Hardware check: product code, RAM, eMMC, RTC battery (3.31 V), HDMI0/1, temperature, power | ✅ |
 | Serial number matches `grep Serial /proc/cpuinfo` | ✅ |
+| Date and time shown: time zone, internet time, RTC | ✅ |
+| Dashboard password: set, locked without login, wrong password slowed, log in, remove | ✅ |
+| Default hotspot password note: shown with `smarthub1`, hidden after a change | ✅ |
+| Log viewer and *Report a problem* (no passwords, no IP addresses) | ✅ |
 
-Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library), and Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on.
+Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library); Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on; *Report a problem* included IP addresses from the log lines.
 
 ---
 
