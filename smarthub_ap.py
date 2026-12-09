@@ -693,13 +693,19 @@ def report():  # problem report for a GitHub issue: no passwords, no IP addresse
     prod = next((h["detail"] for h in y["hardware"] if h["name"] == "Product"), "unknown")
     bad = "; ".join(h["name"] + ": " + h["detail"] for h in y["hardware"] if h["ok"] is False) or "none"
     ctrs = ", ".join(c["name"] + " " + c["state"] for c in st["containers"]) or st["docker_error"] or "none"
+    log = "\n".join(report_log(logs(500).splitlines()))
     body = "\n".join([
         "**What went wrong?** (write here)", "", "",
         "| | |", "|---|---|", "| Serial | `%s` |" % y["serial"], "| Product | %s |" % prod, "| Dashboard | %s |" % VERSION,
         "| OS | %s, kernel %s |" % (y["os"], y["kernel"]), "| Uptime | %s |" % y["uptime"], "| Hardware problems | %s |" % bad,
         "| Network | %s |" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "| Docker | %s |" % ctrs,
-        "", "<details><summary>Last log lines</summary>", "", "```", re.sub(r"\b\d{1,3}(\.\d{1,3}){3}\b", "x.x.x.x", logs(25)), "```", "</details>"])
+        "", "<details><summary>Last log lines</summary>", "", "```", log, "```", "</details>"])
     return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new"}
+
+
+def report_log(lines, n=25):  # last n real events: the page's 10 s refreshes (successful GETs) would push errors out
+    keep = [l for l in lines if not re.search(r'"GET [^"]*" (200|304) ', l)]  # saves (POST) and failed requests stay
+    return [re.sub(r"\b\d{1,3}(\.\d{1,3}){3}\b", "x.x.x.x", l) for l in keep[-n:]]  # no IP addresses
 
 
 def system():
@@ -831,6 +837,7 @@ class Handler(BaseHTTPRequestHandler):
             fn(d)
             self.send(200, {"ok": True})
         except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired) as e:
+            print("Failed %s: %s" % (self.path, e), flush=True)  # same text the user saw, so a problem report shows it
             self.send(400, {"error": str(e)})
 
 
@@ -1199,6 +1206,10 @@ def selftest():
             raise AssertionError(bad)
         except ValueError:
             pass
+    lg = ['x python3[1]: AP toggle failed: no wlan0', 'x python3[1]: 192.168.4.5 - - [d] "GET /api/status HTTP/1.1" 200 -',
+          'x python3[1]: 192.168.4.5 - - [d] "POST /api/wifi HTTP/1.1" 400 -', 'x python3[1]: 10.0.0.9 - - [d] "GET /api/x HTTP/1.1" 404 -']
+    assert report_log(lg) == [lg[0], lg[2].replace("192.168.4.5", "x.x.x.x"), lg[3].replace("10.0.0.9", "x.x.x.x")]
+    assert len(report_log(lg * 20)) == 25
     # register(): new SN -> PUT without sha; known SN -> PUT with its sha (update, keeps history)
     real_open, real_system, sent = urllib.request.urlopen, system, []
     def fake_open(req, timeout=0):
