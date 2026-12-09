@@ -153,6 +153,7 @@ EOF
       rm -f "$sshconf"; info "Could not block SSH for hotspot devices (sshd config test failed)"
     fi
   fi
+  command -v iptables >/dev/null || apt-get install -y -qq iptables >/dev/null 2>&1     || info "Could not install iptables - Beaver IoT/MQTT block on the hotspot starts once Docker is installed"
   systemctl daemon-reload
   systemctl enable -q smarthub-ap
   systemctl restart smarthub-ap
