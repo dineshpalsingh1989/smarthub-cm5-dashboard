@@ -187,19 +187,36 @@ How the button works now:
 | Dashboard password, serial number, problem report, log, restart, date/time | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
 
+### Tested on real hardware (9 Dec 2026)
+
+IRIV SmartHub CM5 (Compute Module 5 Rev 1.0), Raspberry Pi OS **trixie** (Debian 13), kernel 6.18:
+
+| Test | Result |
+|---|---|
+| One-line installer: banner, board checks, buzzer + LED0 pulse | ✅ |
+| Installer asks *"Install Docker + Beaver IoT now?"*, answered yes | ✅ Docker 29.1 installed, Beaver IoT running |
+| Beaver IoT web page (`http://<LAN IP>:9080`) and MQTT 1883 on the LAN | ✅ |
+| Hold USER 5 s: hotspot on, beep, LED0 blinks | ✅ |
+| Phone joins `smarthub` and opens the dashboard at `http://192.168.4.1` | ✅ |
+| Hotspot off: dashboard port closed, WiFi goes back to the saved network | ✅ |
+| Hotspot firewall loaded (Beaver, MQTT and other apps dropped on the hotspot); put back within 30 s if removed | ✅ |
+| SSH blocked for hotspot devices (`DenyUsers *@192.168.4.0/24`) | ✅ rule in place |
+| 15 s network reset: Ethernet + WiFi to DHCP, hotspot back to `smarthub` / `smarthub1` | ✅ (reset run from software) |
+| Serial number matches `grep Serial /proc/cpuinfo` | ✅ |
+
+Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library), and Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on.
+
 ### Beta: still to confirm on real hardware
 
-- **Serial number** matches the one printed by `grep Serial /proc/cpuinfo`.
 - **Date and time:** setting the clock with no internet, and that the RTC keeps it after a power cut (`hwclock` must be installed for the RTC part).
 - **Report a problem** opens GitHub from a phone (switching to mobile data) with the text filled in.
 - **Dashboard password:** log in, change, remove, and removal by the 15 s network reset.
-
 - **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
 - **RTC battery voltage and HDMI monitor status.** These depend on Raspberry Pi OS reporting them. If it doesn't, the rows show *unknown*.
-- **Port open/close** when the hotspot turns on and off.
-- **Internet switch and SSH block.** That phones get no internet with the switch off, and that SSH from `192.168.4.x` is refused.
-- **Beaver IoT / MQTT block.** With the hotspot on, `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer from a phone, while the dashboard and Beaver on the LAN IP still work.
-- **Auto-off and the 15 s network reset.** Auto-off counts connected phones with `iw` (part of Raspberry Pi OS). If `iw` is missing, the hotspot never turns off by itself.
+- **Internet switch.** That phones get no internet with the switch off.
+- **From a phone on the hotspot:** SSH to `192.168.4.1` is refused, and `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer.
+- **Auto-off** after 15 minutes with nobody connected, and holding USER a full 15 s.
+- **Raspberry Pi OS bookworm:** the USER button still works with the older GPIO library.
 
 Please report anything odd on [GitHub Issues](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues).
 
