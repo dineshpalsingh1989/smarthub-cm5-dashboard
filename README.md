@@ -144,9 +144,14 @@ How the button works now:
 
 ### 9 · Password, serial number, problem report, log, time
 
+<p align="center"><img src="docs/v2-support.svg" alt="Log in card, System card with serial number and Restart / Shut down, Report a problem card" width="760"></p>
+
 - **Dashboard password** (Network tab, off by default). Once set, anyone who joins the hotspot must log in before they can see or change anything. Forgot it? Hold USER for **15 s** (network reset): this also removes the dashboard password. The password is stored hashed (PBKDF2), never in plain text, and wrong guesses are slowed to one per second. Logins end when the hotspot turns off or the password changes.
 - **Serial number** (System tab). Every CM5 has a unique serial burned into the chip at the factory, for example `1000000012345678`. It can't be changed and no two SmartHubs share it, so a problem report always traces back to one unit.
 - **Report a problem** (System tab). Press **Make report**, write what went wrong at the top, then **Open GitHub to send it**. GitHub opens a new issue already filled in: serial, product code, dashboard and OS version, uptime, hardware problems, network and Docker state, and the last 25 log lines. It never includes passwords or IP addresses. GitHub issues are **public**, so check the text before sending. The phone needs internet for GitHub: if it doesn't open, turn off WiFi to use mobile data and press it again.
+
+  <p align="center"><img src="docs/v2-report-flow.svg" alt="Phone makes report, SmartHub adds serial and log, customer sends it, it appears in GitHub Issues" width="760"></p>
+
   - **Where reports go:** [Issues → "SmartHub problem"](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues?q=is%3Aissue+%22SmartHub+problem%22). Each title is `SmartHub problem: <serial>`; search for a serial to see every report from that unit.
 - **Log** (System tab). **Show** lists the dashboard's last 200 log lines (`journalctl -u smarthub-ap`).
 - **Restart / Shut down** (System tab), each asks first. After a restart the hotspot is off: hold USER 5 s to turn it on. After a shut down, unplug the power and plug it back in to start.
