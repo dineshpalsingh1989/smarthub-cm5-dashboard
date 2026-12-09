@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILE = os.path.join(HERE, "logo.webp")
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
 DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": ""}  # auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
-VERSION = "V2.0-beta"
+VERSION = "V2.0"
 REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
 # NetworkManager's hotspot DHCP server (dnsmasq) reads this dir; "dhcp-option=3" = give devices no gateway
 NO_INTERNET_FILE = "/etc/NetworkManager/dnsmasq-shared.d/smarthub-no-internet.conf"
