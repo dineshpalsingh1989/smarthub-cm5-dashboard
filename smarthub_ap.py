@@ -696,7 +696,7 @@ def report():  # problem report for a GitHub issue: no passwords, no IP addresse
         "| | |", "|---|---|", "| Serial | `%s` |" % y["serial"], "| Product | %s |" % prod, "| Dashboard | %s |" % VERSION,
         "| OS | %s, kernel %s |" % (y["os"], y["kernel"]), "| Uptime | %s |" % y["uptime"], "| Hardware problems | %s |" % bad,
         "| Network | %s |" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "| Docker | %s |" % ctrs,
-        "", "<details><summary>Last log lines</summary>", "", "```", logs(25), "```", "</details>"])
+        "", "<details><summary>Last log lines</summary>", "", "```", re.sub(r"\b\d{1,3}(\.\d{1,3}){3}\b", "x.x.x.x", logs(25)), "```", "</details>"])
     return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new"}
 
 
