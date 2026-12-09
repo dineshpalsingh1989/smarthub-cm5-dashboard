@@ -175,6 +175,25 @@ How the button works now:
 | Dashboard password, serial number, problem report, log, restart, date/time | ❌ | ✅ |
 | Open through an SSH tunnel while hotspot is off | ✅ | ❌ (port is closed) |
 
+### Tested on real hardware (9 Dec 2026)
+
+IRIV SmartHub CM5 (Compute Module 5 Rev 1.0), Raspberry Pi OS **trixie** (Debian 13), kernel 6.18:
+
+| Test | Result |
+|---|---|
+| One-line installer: banner, board checks, buzzer + LED0 pulse | ✅ |
+| Installer asks *"Install Docker + Beaver IoT now?"*, answered yes | ✅ Docker 29.1 installed, Beaver IoT running |
+| Beaver IoT web page (`http://<LAN IP>:9080`) and MQTT 1883 on the LAN | ✅ |
+| Hold USER 5 s: hotspot on, beep, LED0 blinks | ✅ |
+| Phone joins `smarthub` and opens the dashboard at `http://192.168.4.1` | ✅ |
+| Hotspot off: dashboard port closed, WiFi goes back to the saved network | ✅ |
+| Hotspot firewall loaded (Beaver, MQTT and other apps dropped on the hotspot); put back within 30 s if removed | ✅ |
+| SSH blocked for hotspot devices (`DenyUsers *@192.168.4.0/24`) | ✅ rule in place |
+| 15 s network reset: Ethernet + WiFi to DHCP, hotspot back to `smarthub` / `smarthub1` | ✅ (reset run from software) |
+| Serial number matches `grep Serial /proc/cpuinfo` | ✅ |
+
+Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library), and Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on.
+
 ---
 
 Set up your **IRIV SmartHub CM5** network with just a phone. Hold one button and the SmartHub makes its own WiFi hotspot. Open a web page and choose Ethernet or WiFi settings. No keyboard, screen or app needed.
