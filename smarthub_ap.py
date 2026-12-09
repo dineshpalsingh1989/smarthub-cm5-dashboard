@@ -12,7 +12,7 @@ The web server only exists while the AP is on: AP off = port closed, free for ot
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
 Needs Raspberry Pi OS Bookworm+ (NetworkManager/nmcli, gpiozero preinstalled).
 """
-import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, socket, subprocess, sys, threading, time
+import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, socket, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager profile names
@@ -229,8 +229,16 @@ def button_loop(on_hold, hold=5, line=None, on_long=None, long=15):
     # (gpiozero's Button costs ~1% CPU forever because lgpio polls for edges.)
     if line is None:
         import gpiod
-        line = gpiod.Chip("gpiochip0").get_line(4)
-        line.request(consumer="smarthub", type=gpiod.LINE_REQ_EV_BOTH_EDGES, flags=gpiod.LINE_REQ_FLAG_BIAS_PULL_UP)
+        if hasattr(gpiod, "request_lines"):  # libgpiod v2 (Raspberry Pi OS trixie): wrap it in the v1 calls used below
+            from gpiod.line import Bias, Direction, Edge
+            req = gpiod.request_lines("/dev/gpiochip0", consumer="smarthub", config={4: gpiod.LineSettings(
+                direction=Direction.INPUT, bias=Bias.PULL_UP, edge_detection=Edge.BOTH)})
+            line = types.SimpleNamespace(get_value=lambda: req.get_value(4).value,
+                                         event_wait=lambda sec, nsec: req.wait_edge_events(sec + nsec / 1e9),
+                                         event_read_multiple=req.read_edge_events)
+        else:  # libgpiod v1 (bookworm)
+            line = gpiod.Chip("gpiochip0").get_line(4)
+            line.request(consumer="smarthub", type=gpiod.LINE_REQ_EV_BOTH_EDGES, flags=gpiod.LINE_REQ_FLAG_BIAS_PULL_UP)
 
     def wait(t):  # block until an edge or timeout; drop queued edges, we only read the level
         if line.event_wait(sec=int(t), nsec=int(t % 1 * 1e9)):
