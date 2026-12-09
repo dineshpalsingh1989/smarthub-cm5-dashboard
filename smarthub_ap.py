@@ -12,7 +12,7 @@ The web server only exists while the AP is on: AP off = port closed, free for ot
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
 Needs Raspberry Pi OS Bookworm+ (NetworkManager/nmcli, gpiozero preinstalled).
 """
-import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, socket, subprocess, sys, threading, time, types
+import glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, socket, subprocess, sys, threading, time, types
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager profile names
@@ -292,6 +292,8 @@ def firewall(on):  # only while the AP is up: in WiFi client mode wlan0 is the u
         for r in fw_rules():
             rule = r + ["-m", "comment", "--comment", "smarthub-ap", "-j", "DROP"]
             try:
+                if on and not subprocess.run([cmd, "-C", *rule], capture_output=True, timeout=10).returncode:
+                    continue  # already in place (30 s re-check): no gap
                 while not subprocess.run([cmd, "-D", *rule], capture_output=True, timeout=10).returncode:
                     pass  # remove every copy, also ones left by a crash
                 if on:  # fails quietly if Docker (DOCKER-USER chain) is not installed
@@ -312,6 +314,8 @@ def ap_watch(led):  # LED0 + web server follow the real AP state, whatever chang
             web(on)
             up, idle = on, None
         n += 1
+        if on and n % 15 == 0 and shutil.which("iptables"):  # Docker/iptables may arrive while the AP is up
+            firewall(True)
         if on and n % 15 == 0:  # every 30 s: is anyone still on the hotspot?
             idle, off = idle_tick(idle, ap_clients(), time.monotonic(), settings["auto_off"])
             if off:
