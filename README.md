@@ -275,12 +275,20 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   Beaver IoT is not installed. Install it now? [y/N]
   ```
   Press **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Press **Enter** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
-- Docker not installed: the Beaver step is skipped.
+- Docker not installed: it asks *"Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/N]"*. **`y`** installs Docker first (a few minutes), then Beaver IoT.
 - Without being asked, for example in a script: add `--beaver` (install it) or `--no-beaver` (skip it):
   ```bash
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --beaver
   ```
 - Beaver uses the same settings as the dashboard's Install button: web page on port **9080** (or **80** if the dashboard is on another port), MQTT on **1883**, data in `/var/lib/beaver-iot`. Open it at the SmartHub's LAN IP, never `192.168.4.1`.
+
+**Cytron staff: record the serial number.** Add `--register` to keep a record of this SmartHub in the private repo [Cytron-Industry/smarthub-units](https://github.com/Cytron-Industry/smarthub-units). It needs a Cytron GitHub login, so customers can't see or use it.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --register
+```
+
+At the end it asks for a **GitHub token** (typing is hidden) and uses it once, without saving it on the SmartHub. Make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) with resource owner **Cytron-Industry**, access to **smarthub-units** only, and **Contents: Read and write**. It saves `units/<serial>.json` with serial, product code, Ethernet MAC, OS, kernel, dashboard version and date; nothing about the customer's network. Registering the same unit again updates its file, so the file history shows every re-install. You can combine options, for example `--beaver --register`.
 
 <details>
 <summary><b>No internet on the SmartHub? Install from the download package</b></summary>
