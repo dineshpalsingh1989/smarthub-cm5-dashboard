@@ -214,6 +214,23 @@ IRIV SmartHub CM5 **IRIV-SH5-W216** (Compute Module 5 Rev 1.0, 2 GB RAM, 16 GB e
 
 Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library); Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on; *Report a problem* included IP addresses from the log lines.
 
+### Stress test (10 Dec 2026)
+
+Same board (IRIV-SH5-W216, 2 GB RAM, trixie), dashboard V2.0-beta, Beaver IoT running the whole time. About 20 minutes and ~4,000 dashboard requests: **no crash, no failed request, no memory leak, no thermal throttling.**
+
+| Test | Result |
+|---|---|
+| Dashboard, 10 busy users for 2 min | ✅ 1,511 requests, 0 errors · status 0.2 s typical, 0.7 s worst |
+| Dashboard, 30 busy users for 2 min | ✅ 2,187 requests, 0 errors · status 1.4 s typical, 2.9 s worst |
+| Memory leak | ✅ none: 32 → 36 MB under load, then steady |
+| All 4 CPU cores at 100 % for 10 min | ✅ max **56.5 °C**, stayed at **2.4 GHz**, no throttling or under-voltage |
+| Dashboard while the CPU is maxed | ✅ status 0.23–0.26 s, same as idle |
+| Hotspot auto-off | ✅ off after 15 min with no phone connected |
+
+A *busy user* sends a request every 0.2–1 s; the page itself refreshes every 10 s, so 30 busy users is about 6× heavier than 30 real phones.
+
+**Memory is the limit on 2 GB units with Beaver IoT:** Beaver's Java uses about 816 MB, leaving 70–250 MB free. CPU and heat have plenty of headroom. For Beaver IoT plus other containers, choose a 4 GB or 8 GB SmartHub. Full results: [issue #2](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues/2#issuecomment-7574269036).
+
 ### Beta: still to confirm on real hardware
 
 - **From a phone on the hotspot:** SSH to `192.168.4.1` is refused; `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer; no internet with the switch off.
