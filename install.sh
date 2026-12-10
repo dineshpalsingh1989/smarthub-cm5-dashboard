@@ -4,7 +4,6 @@
 # A failed board check asks "Skip this check?". Non-interactive: ... | sudo bash -s -- --force
 # Asks to install Beaver IoT (and Docker, if needed) if it's missing. Non-interactive: --beaver (install it) / --no-beaver
 # Cytron staff: --register records the serial number in the private repo Cytron-Industry/smarthub-units (asks for a token)
-#   and fetches the report inbox token, so Report a problem goes privately to Cytron
 set -euo pipefail
 REPO=https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta
 DIR=/opt/smarthub

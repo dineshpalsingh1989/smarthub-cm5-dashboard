@@ -12,7 +12,7 @@ The web server only exists while the AP is on: AP off = port closed, free for ot
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
 Needs Raspberry Pi OS Bookworm+ (NetworkManager/nmcli, gpiozero preinstalled).
 """
-import base64, glob, gzip, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, socket, subprocess, sys, tempfile, threading, time, types
+import base64, glob, hashlib, hmac, ipaddress, json, os, pathlib, re, secrets, shutil, socket, subprocess, sys, threading, time, types
 import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -20,40 +20,10 @@ AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager
 PORT = int(os.environ.get("SMARTHUB_PORT", 80))  # 80 is taken if Beaver-IoT/docker runs on the box
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILE = os.path.join(HERE, "logo.webp")
-REPORTS_FILE = os.path.join(HERE, "reports.json")  # problem reports waiting for internet + links of sent ones
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
 DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": "", "report": True}  # report: Report a problem card on/off; auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
 VERSION = "V2.0-beta"
 REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
-INBOX_API = "https://api.github.com/repos/Cytron-Industry/smarthub-inbox/contents/"  # private drop box; its Action files reports in smarthub-units
-TOKEN_FILE = os.path.join(HERE, "report_token")  # inbox token, saved by installer --register; none = public GitHub link instead
-# Cytron's public key: reports are encrypted on the SmartHub, so the inbox token can't read anyone's report
-REPORT_CERT = """-----BEGIN CERTIFICATE-----
-MIIESzCCArOgAwIBAgIULJqgiKGgpzgYSf9qZAAGMV8MMC0wDQYJKoZIhvcNAQEL
-BQAwNDEhMB8GA1UEAwwYU21hcnRIdWIgcHJvYmxlbSByZXBvcnRzMQ8wDQYDVQQK
-DAZDeXRyb24wIBcNMjYxMjEwMDEzMTIzWhgPMjEyNjExMTYwMTMxMjNaMDQxITAf
-BgNVBAMMGFNtYXJ0SHViIHByb2JsZW0gcmVwb3J0czEPMA0GA1UECgwGQ3l0cm9u
-MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA0/kwwlGAFeRz30aNOQmp
-Lw3XdMXxXrEe3r/VCVdy+xEO+uOj1EFEiWdWA01bblbw6QaaUUuLzGd3mxVGVYLq
-v4uq3obKzXSHbwUFl1mtWJI0ED98fL4A3aCEteheJW4mHUicwHNpq5apLVk51ggh
-6u+2nDu1zPf1FSsaSIBjmcIl68vr9daBhoy/k6+qYz+BHFA6/N6Hd9X5tUTVdriE
-IGwmSum4FXyIbXlflqQM6HJ96POYvZuNmJyN6ViuYoOW6vkca1Pz53dS96NrHkpt
-qRMXqKhliuf0M3/NimWyuUYKsHVS5KRlYrbitqk6Z/0taAPzqJPBD+DQHD/O7WJ6
-n42HtrY/ezVBsgC8PAsJY+m+Zt0979ypsup56r42trK3CahefHUq1iGGRLpENQTh
-7FxSOxYgC87axSSlv1S39vRyZDRR3rRKpTkgTxgJm8jPHgFrwnykFwGHLLPF/5go
-Rby0dYkuk9j6i/1999kkUWm1ckQXPClnak6xhc3+Ue1/AgMBAAGjUzBRMB0GA1Ud
-DgQWBBT65im63I7Qq/B8aiYDevaJz4WrmjAfBgNVHSMEGDAWgBT65im63I7Qq/B8
-aiYDevaJz4WrmjAPBgNVHRMBAf8EBTADAQH/MA0GCSqGSIb3DQEBCwUAA4IBgQAh
-Y1wvfHr96+yEq8Q8FEmPiW3dBObcst/DnKpZ+br7lvR665SidVkjFhA9VpmNf6i7
-zy0pzta/BmTiC9VBzpl/mjQfmIbBLLLn12lAISR7U9NL06IIvAGnbVYqbrrIYGNI
-/eA0nME7v1flLHDeuV/6sByHi2Tq2uLn0AmuKieUhQdycfz+nhP1QzO2N2WFPD7Q
-dyoUWrRkzy3JVkyUT02A/Oe5sDDe/tsTF4jZGLwIHCruEoUQtL1MgkAtPyxRpfwd
-COVWEblzg867BRIT6Kkry8cQMLfXlChK2dforpyxIdjCBRtIR0YKcWeC+pqeQHyF
-SWkDnvId9cMmYuKvaoHV7sfg4cIQGpzZHx1SN4UCAArxMQAt82fSYfOiVexNJlDd
-IojhdUTgUR5GVbbp4mwYYhJmTrUVXybLJzHxzlGh9+TPQEpu3VibPqHP5qhBguJO
-N+XqONAwM/FZA5EAbIQkFLKAvV5WwzRrGbHT6B4xvVQMXnCS6Sphs4N/JWeG6dk=
------END CERTIFICATE-----
-"""
 UNITS_API = "https://api.github.com/repos/Cytron-Industry/smarthub-units/contents/units/"  # private: Cytron staff only
 # NetworkManager's hotspot DHCP server (dnsmasq) reads this dir; "dhcp-option=3" = give devices no gateway
 NO_INTERNET_FILE = "/etc/NetworkManager/dnsmasq-shared.d/smarthub-no-internet.conf"
@@ -462,8 +432,7 @@ def status():
         ctrs, derr = [], "Docker error: " + str(e)
     return {"ap": ap_active(), "ap_ssid": ssid, "ap_default_pw": default_pw, "devices": devs, "containers": ctrs, "docker_error": derr,
             "usb": usb_devices(), "options": {**{k: v for k, v in settings.items() if k != "pw_hash"}, "pw_set": bool(settings["pw_hash"])},
-            "beaver": {"installed": beaver_installed(ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT},
-            "reports": (lambda r: {"waiting": len(r["waiting"]), "sent": r["sent"][-5:]})(load_reports())}
+            "beaver": {"installed": beaver_installed(ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT}}
 
 
 def internet():  # -> interface the SmartHub reaches the internet (Docker Hub) through, e.g. "eth0"; None = no internet
@@ -731,101 +700,7 @@ def report():  # problem report for a GitHub issue: no passwords, no IP addresse
         "| OS | %s, kernel %s |" % (y["os"], y["kernel"]), "| Uptime | %s |" % y["uptime"], "| Hardware problems | %s |" % bad,
         "| Network | %s |" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "| Docker | %s |" % ctrs,
         "", "<details><summary>Last log lines</summary>", "", "```", log, "```", "</details>"])
-    return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new", "private": bool(inbox_token())}
-
-
-REPORT_MAX = 20000      # characters per report
-report_lock = threading.Lock()  # reports.json
-send_lock = threading.Lock()    # one sender at a time, so a report is never sent twice
-
-
-def inbox_token():
-    return read(TOKEN_FILE).strip()
-
-
-def load_reports():
-    try:
-        with open(REPORTS_FILE) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {"waiting": [], "sent": []}
-
-
-def save_reports(r):
-    with open(REPORTS_FILE + ".tmp", "w") as f:
-        json.dump(r, f)
-    os.replace(REPORTS_FILE + ".tmp", REPORTS_FILE)
-
-
-def encrypt(data):  # -> openssl CMS (DER) that only Cytron's private key opens; openssl is on every Debian
-    with open(os.path.join(tempfile.gettempdir(), "smarthub-report-cert.pem"), "w") as f:
-        f.write(REPORT_CERT)
-    return subprocess.run(["openssl", "cms", "-encrypt", "-binary", "-aes-256-cbc", "-outform", "DER", f.name],
-                          input=data, capture_output=True, check=True, timeout=20).stdout
-
-
-def gh(url, data=None, method=None):  # GitHub API with the inbox token -> parsed JSON
-    h = {"Authorization": "Bearer " + inbox_token(), "Accept": "application/vnd.github+json", "User-Agent": "smarthub"}
-    req = urllib.request.Request(url, json.dumps(data).encode() if data else None, h, method=method)
-    with urllib.request.urlopen(req, timeout=20) as f:
-        return json.load(f)
-
-
-def queue_report(d):  # POST /api/report: keep it on the SmartHub, send when there is internet
-    if not settings["report"] or not inbox_token():
-        raise RuntimeError("Sending reports to Cytron is not set up on this SmartHub")
-    if not isinstance(d.get("body"), str) or not d["body"].strip() or len(d["body"]) > REPORT_MAX:
-        raise ValueError("Report is empty or too long")
-    with report_lock:
-        r = load_reports()
-        if len(r["waiting"]) >= 5:
-            raise RuntimeError("5 reports are already waiting for internet")
-        r["waiting"].append({"id": secrets.token_hex(8), "title": "SmartHub problem: %s" % serial(), "body": d["body"],
-                             "made": time.strftime("%Y-%m-%d %H:%M")})
-        save_reports(r)
-    threading.Thread(target=send_reports, daemon=True).start()  # maybe there is internet right now
-
-
-def send_reports():  # -> number sent. Stops at the first failure (no internet): the rest wait for the next try
-    if not inbox_token() or not send_lock.acquire(blocking=False):
-        return 0
-    done = 0
-    try:
-        with report_lock:
-            r = load_reports()
-        for w in r["waiting"]:
-            blob = encrypt(gzip.compress(json.dumps({"title": w["title"], "body": w["body"]}).encode()))
-            try:
-                gh(INBOX_API + "inbox/%s.cms" % w["id"], {"message": "report", "content": base64.b64encode(blob).decode()}, "PUT")
-            except (OSError, ValueError):  # URLError/HTTPError are OSErrors
-                break
-            with report_lock:
-                r2 = load_reports()
-                r2["waiting"] = [x for x in r2["waiting"] if x["id"] != w["id"]]
-                r2["sent"] = (r2["sent"] + [{"id": w["id"], "when": time.strftime("%Y-%m-%d %H:%M"), "url": None}])[-10:]
-                save_reports(r2)
-            print("Problem report sent to Cytron: %s" % w["id"], flush=True)
-            done += 1
-        for x in [x for x in r["sent"] if not x.get("url")]:  # Cytron's Action leaves done/<id>.json with the issue link
-            try:
-                d = json.loads(base64.b64decode(gh(INBOX_API + "done/%s.json" % x["id"])["content"]))
-            except (OSError, ValueError, KeyError):
-                continue
-            with report_lock:
-                r2 = load_reports()
-                for y in r2["sent"]:
-                    if y["id"] == x["id"]:
-                        y.update(url=d["url"], number=d["number"])
-                save_reports(r2)
-        return done
-    finally:
-        send_lock.release()
-
-
-def report_sender():  # background: retry waiting reports every minute, hotspot on or off
-    while True:
-        time.sleep(60)
-        send_reports()
+    return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new"}
 
 
 def report_log(lines, n=25):  # last n real events: the page's 10 s refreshes (successful GETs) would push errors out
@@ -872,26 +747,19 @@ def register(token):  # Cytron staff (installer --register): one file per SN, so
         urllib.request.urlopen(urllib.request.Request(url, json.dumps(body).encode(), h, method="PUT"), timeout=20).close()
     except urllib.error.HTTPError as e:
         raise RuntimeError("GitHub refused the record (%d) - token needs Contents: write on Cytron-Industry/smarthub-units" % e.code)
-    try:  # Report a problem: the inbox token Cytron keeps in smarthub-units, so this unit can send reports privately
-        with urllib.request.urlopen(urllib.request.Request(UNITS_API.replace("units/", "inbox-token.txt"), headers=h), timeout=20) as r:
-            tok = base64.b64decode(json.load(r)["content"]).decode().strip()
-        with open(os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
-            f.write(tok)
-    except (OSError, ValueError, KeyError) as e:
-        print("  [INFO] Report a problem stays on the public GitHub link: no inbox token (%s)" % e)
     return rec, "updated" if sha else "added"
 
 
 # ---------- Web server ----------
 ROUTES = {"/api/eth": set_eth, "/api/wifi": set_wifi, "/api/ap": set_ap, "/api/docker": set_docker, "/api/options": set_options,
           "/api/beaver": set_beaver, "/api/password": set_password, "/api/time": set_time, "/api/power": set_power,
-          "/api/ap/off": lambda d: threading.Timer(1, ap_off).start(), "/api/report": queue_report}
+          "/api/ap/off": lambda d: threading.Timer(1, ap_off).start()}
 
 
 MAX_BODY = 4096  # real requests are ~100 bytes
 
 
-def request_problem(h, post, limit=MAX_BODY):  # h: request headers. Blocks other websites and DNS rebinding from using the dashboard
+def request_problem(h, post):  # h: request headers. Blocks other websites and DNS rebinding from using the dashboard
     host = h.get("Host") or ""
     if host.split(":")[0] != "192.168.4.1":
         return 403, "Open the dashboard at http://192.168.4.1"
@@ -905,7 +773,7 @@ def request_problem(h, post, limit=MAX_BODY):  # h: request headers. Blocks othe
         n = int(h.get("Content-Length") or 0)
     except ValueError:
         n = -1
-    if not 0 <= n <= limit:
+    if not 0 <= n <= MAX_BODY:
         return 413, "Request too large"
     return None
 
@@ -925,7 +793,7 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self, post=False):  # only devices on the SmartHub AP (server binds 192.168.4.1 only; 2nd guard)
         if not self.client_address[0].startswith("192.168.4."):
             return self.send(403, {"error": "Connect to the SmartHub AP"})
-        bad = request_problem(self.headers, post, REPORT_MAX * 2 if self.path == "/api/report" else MAX_BODY)  # JSON escaping can double it
+        bad = request_problem(self.headers, post)
         if bad:
             return self.send(bad[0], {"error": bad[1]})
         if needs_login(self.path, self.headers.get("Cookie")):
@@ -1020,7 +888,6 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--red);color:#fff}
 footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
 @media(min-width:1000px){.top,nav,main{max-width:1120px}[data-tab]{columns:2;column-gap:12px}.tiles{grid-template-columns:repeat(7,1fr)}}
-a{color:var(--blue);font-weight:600}
 [hidden]{display:none!important}
 .locked nav,.locked main>:not(#login),body:not(.locked) #login{display:none!important}
 pre.log{font-size:11.5px;max-height:320px;overflow:auto;background:var(--bg);padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
@@ -1078,9 +945,9 @@ textarea{width:100%;padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:va
 <p class="note">With internet the SmartHub keeps its own clock right; then only the time zone changes.</p></section>
 <section class="card" id="report"><h2>Report a problem</h2>
 <p class="note">Makes a report for Cytron support on GitHub: serial number, product, versions, hardware check and the last log lines. No passwords or IP addresses.</p>
-<div id="repst"></div><button class="btn ghost" onclick="mkreport()">Make report</button><div id="rep" hidden><label for="rept">Write what went wrong at the top</label><textarea id="rept" rows="12"></textarea>
-<button class="btn" id="repsend" onclick="sendreport()">Open GitHub to send it</button><button class="btn ghost" onclick="$('#rept').select();document.execCommand('copy');toast('Copied')">Copy text</button>
-<p class="note warn" id="repnote">GitHub issues are public: check the text first. GitHub needs internet on your phone: if it doesn't open, turn off WiFi (use mobile data) and press it again.</p></div></section>
+<button class="btn ghost" onclick="mkreport()">Make report</button><div id="rep" hidden><label for="rept">Write what went wrong at the top</label><textarea id="rept" rows="12"></textarea>
+<button class="btn" onclick="sendreport()">Open GitHub to send it</button><button class="btn ghost" onclick="$('#rept').select();document.execCommand('copy');toast('Copied')">Copy text</button>
+<p class="note warn">GitHub issues are public: check the text first. GitHub needs internet on your phone: if it doesn't open, turn off WiFi (use mobile data) and press it again.</p></div></section>
 <section class="card"><h2>Log <button class="btn ghost sm" style="margin:0" onclick="showlog()">Show</button></h2><pre class="log" id="log" hidden></pre></section>
 <section class="card"><h2>Software</h2><div id="sw">Loading...</div></section>
 </div>
@@ -1111,13 +978,8 @@ async function post(path,data){
 async function dologin(){try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#lpw').value})});
   if(!r.ok)return toast((await r.json()).error,1);$('#lpw').value='';document.body.classList.remove('locked');load();sysload()}catch(e){toast('Connection lost',1)}}
 function power(a){if(confirm(a=='reboot'?'Restart the SmartHub? The hotspot goes off: hold USER 5 s to turn it on again.':'Shut down the SmartHub? To start it again, unplug the power and plug it back in.'))post('power',{action:a})}
-let RP;async function mkreport(){toast('Making report...');try{RP=await (await api('report')).json()}catch(e){return}$('#rept').value=RP.body;$('#rep').hidden=false;toast('Report ready');
-  if(RP.private){$('#repsend').textContent='Send to Cytron support';$('#repnote').textContent='Goes privately to Cytron support, encrypted (not public). No internet? The SmartHub keeps it and sends it by itself when it has internet.'}}
-async function sendreport(){let b=$('#rept').value;
-  if(RP.private){try{const r=await api('report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({body:b.slice(0,20000)})});
-    if(!r.ok)return toast((await r.json()).error,1)}catch(e){return toast('Connection lost',1)}
-    $('#rep').hidden=true;toast('Saved: the SmartHub sends it to Cytron now, or as soon as it has internet');load();return}
-  while(b.length>200&&encodeURIComponent(b).length>6500)b=b.slice(0,-200);  // GitHub refuses very long links
+let RP;async function mkreport(){toast('Making report...');try{RP=await (await api('report')).json()}catch(e){return}$('#rept').value=RP.body;$('#rep').hidden=false;toast('Report ready')}
+function sendreport(){let b=$('#rept').value;while(b.length>200&&encodeURIComponent(b).length>6500)b=b.slice(0,-200);  // GitHub refuses very long links
   window.open(RP.url+'?title='+encodeURIComponent(RP.title)+'&body='+encodeURIComponent(b),'_blank')}
 async function showlog(){try{$('#log').textContent=(await (await api('logs')).json()).log}catch(e){return}$('#log').hidden=false;$('#log').scrollTop=1e9}
 function send(id){const d={};$$('#'+id+' [name]').forEach(e=>d[e.name]=e.value);post(id,d)}
@@ -1154,8 +1016,7 @@ async function load(){try{S=await (await api('status')).json()}catch(e){return}
   const p3=['USB 3.0 port 1','USB 3.0 port 2'],u=S.usb,us=d=>d.name+(d.maker?' ('+d.maker+')':'')+' · '+d.speed;
   const rows=[];for(const p of p3){const ds=u.filter(d=>d.port==p);rows.push(...(ds.length?ds.map(d=>kv(p,us(d),'g')):[kv(p,'empty','',1)]))}
   const u2=u.filter(d=>!p3.includes(d.port));rows.push(...(u2.length?u2.map(d=>kv(d.port,us(d),'g')):[kv('USB 2.0 ports','empty','',1)]));
-  $('#usb').replaceChildren(...rows);const R=S.reports;if(R)$('#repst').replaceChildren(...(R.waiting?[el('p','note warn',R.waiting+' report'+(R.waiting>1?'s':'')+' waiting for internet: the SmartHub sends by itself when it has internet.')]:[]),
-    ...R.sent.slice().reverse().map(x=>{if(!x.url)return kv('Sent '+x.when,'Cytron is filing it...','g');const r=kv('Sent '+x.when,'','g'),a=el('a',null,'Report #'+x.number);a.href=x.url;a.target='_blank';r.lastChild.append(a);return r}));tiles();bvr();netload()}
+  $('#usb').replaceChildren(...rows);tiles();bvr();netload()}
 async function netload(){if(netbusy)return;netbusy=1;  // the check can take seconds when there is no internet
   try{net=(await (await api('internet')).json()).via}catch(e){}netbusy=0;tiles();bvr()}
 function bvr(){const b=S.beaver,x=$('#beaver');if(!b)return;
@@ -1371,52 +1232,6 @@ def selftest():
             assert json.loads(base64.b64decode(sent[-1]["content"]))["product"] == "IRIV-SH5-W216"
     finally:
         urllib.request.urlopen, globals()["system"] = real_open, real_system
-    # report queue: kept while there is no internet, encrypted into the inbox once there is, then the issue link comes back
-    real = REPORTS_FILE, TOKEN_FILE, serial, settings["report"]
-    tmp = tempfile.mkdtemp()
-    globals().update(REPORTS_FILE=os.path.join(tmp, "r.json"), TOKEN_FILE=os.path.join(tmp, "t"), serial=lambda: "abc")
-    settings["report"] = True
-    try:
-        try:
-            queue_report({"body": "a"})
-            raise AssertionError("no token: not set up")
-        except RuntimeError:
-            pass
-        with open(TOKEN_FILE, "w") as f:
-            f.write("tok\n")
-        with send_lock:  # the sender thread queue_report starts gives up at once
-            queue_report({"body": "secret text 1"})
-            queue_report({"body": "secret text 2"})
-            for bad in ({"body": ""}, {"body": "x" * (REPORT_MAX + 1)}, {}):
-                try:
-                    queue_report(bad)
-                    raise AssertionError(bad)
-                except ValueError:
-                    pass
-        def offline(req, timeout=0):
-            raise urllib.error.URLError("no internet")
-        urllib.request.urlopen = offline
-        assert send_reports() == 0 and len(load_reports()["waiting"]) == 2
-        puts = []
-        def online(req, timeout=0):
-            assert req.get_header("Authorization") == "Bearer tok"
-            if req.get_method() == "PUT":
-                puts.append((req.full_url, base64.b64decode(json.loads(req.data)["content"])))
-                return io.BytesIO(b"{}")
-            if done:
-                return io.BytesIO(json.dumps({"content": base64.b64encode(b'{"number": 7, "url": "https://github.com/x/7"}').decode()}).encode())
-            raise urllib.error.HTTPError(req.full_url, 404, "", {}, None)
-        urllib.request.urlopen, done = online, False
-        assert send_reports() == 2 and load_reports()["waiting"] == []
-        assert all("/smarthub-inbox/contents/inbox/" in u and b[0] == 0x30 and b"secret" not in b for u, b in puts)  # DER, not readable
-        assert [x["url"] for x in load_reports()["sent"]] == [None, None]
-        done = True
-        send_reports()
-        assert [x["url"] for x in load_reports()["sent"]] == ["https://github.com/x/7"] * 2
-    finally:
-        urllib.request.urlopen = real_open
-        globals().update(REPORTS_FILE=real[0], TOKEN_FILE=real[1], serial=real[2])
-        settings["report"] = real[3]
     print("selftest ok")
 
 
@@ -1430,7 +1245,6 @@ def main():
         print("Could not apply internet sharing option:", e, flush=True)
     threading.Thread(target=button_loop, args=(toggle,), kwargs={"on_long": net_reset},  # USER pulls GPIO4 to GND
                      daemon=True).start()
-    threading.Thread(target=report_sender, daemon=True).start()
     print("SmartHub AP dashboard running - hold USER button 5 s to toggle AP", flush=True)
     ap_watch(LED(20))  # LED0 flashes + dashboard port open only while the AP is on
 
