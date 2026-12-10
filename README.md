@@ -22,7 +22,7 @@
 > ```
 > Or download `smarthub-cm5-dashboard-v2.0-beta.zip` from the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta).
 >
-> Or flash the **ready image** `smarthub-cm5-v2.0-beta.img.xz` from the same release: Raspberry Pi OS trixie (64-bit, desktop) with the dashboard already installed. See [Ready image](#ready-image-raspberry-pi-os-trixie--dashboard).
+> Or flash the **ready image** `smarthub-cm5-v2.0-beta.img.xz` from the same release: Raspberry Pi OS trixie (64-bit, desktop) with the dashboard and Beaver IoT already installed. See [Ready image](#ready-image-raspberry-pi-os-trixie--dashboard).
 
 ## 🆕 What's new in V2.0
 
@@ -276,12 +276,13 @@ ps -o %cpu,rss,etime -p $(systemctl show smarthub-ap -p MainPID --value)   # CPU
 
 ## Ready image (Raspberry Pi OS trixie + dashboard)
 
-No terminal needed: the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta) has **`smarthub-cm5-v2.0-beta.img.xz`**, the official Raspberry Pi OS trixie (64-bit, with desktop) with this dashboard already installed. Nothing else of Raspberry Pi OS is changed.
+No terminal needed: the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta) has **`smarthub-cm5-v2.0-beta.img.xz`**, the official Raspberry Pi OS trixie (64-bit, with desktop) with this dashboard, Docker and Beaver IoT already installed. Nothing else of Raspberry Pi OS is changed. No internet needed.
 
 1. Put the SmartHub's CM5 eMMC in USB boot mode and connect it to your PC (`rpiboot`, as for any CM5).
 2. In **Raspberry Pi Imager**: *Choose OS → Use custom* → pick the `.img.xz`. You may set user, WiFi and SSH in Imager's settings.
 3. Boot the SmartHub. Without Imager settings, the desktop asks you to create a user on the first boot (keyboard + screen).
-4. The dashboard already runs: go on with [Step 2](#step-2--hold-the-user-button-for-5-seconds). Beaver IoT is not in the image: install it from the dashboard (**Devices** tab).
+4. The dashboard already runs: go on with [Step 2](#step-2--hold-the-user-button-for-5-seconds).
+5. Beaver IoT starts by itself a few minutes after the first boot (it is loaded into Docker once): **http://\<SmartHub IP\>:9080**, MQTT port 1883. The dashboard's **Devices** tab shows it.
 
 Check the download with the `.sha256` file next to it. `cat /etc/smarthub-image` on the SmartHub shows which dashboard and Raspberry Pi OS it was built from. The image is rebuilt from the newest Raspberry Pi OS by the [image workflow](.github/workflows/image.yml).
 
