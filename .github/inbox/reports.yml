@@ -1,0 +1,28 @@
+name: file reports
+# Lives in Cytron-Industry/smarthub-inbox as .github/workflows/reports.yml (copy of the dashboard repo's .github/inbox/).
+# Secrets: REPORT_KEY = Cytron's private key (PEM); UNITS_TOKEN = fine-grained token, smarthub-units only, Issues: read and write
+on:
+  push:
+    paths: ["inbox/**"]
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"  # daily sweep: reports whose issue failed to open are tried again
+permissions: {contents: write}
+concurrency: {group: reports}
+jobs:
+  file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Decrypt reports, open private issues in smarthub-units
+        env:
+          REPORT_KEY: ${{ secrets.REPORT_KEY }}
+          UNITS_TOKEN: ${{ secrets.UNITS_TOKEN }}
+        run: |
+          umask 077; printf '%s\n' "$REPORT_KEY" > "$RUNNER_TEMP/key.pem"
+          REPORT_KEY_FILE="$RUNNER_TEMP/key.pem" python3 .github/process.py
+      - name: Save links, clear inbox
+        run: |
+          git config user.name "smarthub-reports"; git config user.email "actions@users.noreply.github.com"
+          git add -A inbox done
+          git diff --cached --quiet || { git commit -m "filed reports"; git pull --rebase; git push; }

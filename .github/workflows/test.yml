@@ -15,5 +15,10 @@ jobs:
         run: |
           python3 -c "import re,smarthub_ap as s; open('page.js','w').write(re.search(r'<script>(.*)</script>', s.PAGE, re.S).group(1))"
           node --check page.js
+      - name: Report inbox Action + reports page (syntax)
+        run: |
+          python3 -m py_compile .github/inbox/process.py
+          python3 -c "import re; open('r.js','w').write(re.search(r'<script>(.*)</script>', open('.github/reports.html').read(), re.S).group(1))"
+          node --check r.js
       - name: Online demo builds
         run: python3 .github/demo.py _site

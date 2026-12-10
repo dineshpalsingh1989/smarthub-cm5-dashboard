@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartHub problem reports</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#eef2f6;--card:#fff;--ink:#16202c;--mute:#6b7684;--line:#e2e7ed;--blue:#0a84c6;--blue2:#e4f2fb;--green:#1f9d55;--green2:#e2f5e9;--red:#d03a2f;--red2:#fde6e4}
+@media(prefers-color-scheme:dark){:root{--bg:#0f141a;--card:#18202a;--ink:#e6edf3;--mute:#8d99a8;--line:#273241;--blue:#2ea0e0;--blue2:#11314a;--green:#3cc47a;--green2:#12331f;--red:#f0685d;--red2:#3a1816}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line)}.top{max-width:1120px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.top img{height:36px;width:72px}.top h1{font-size:16px;margin:0;flex:1;line-height:1.2}.top h1 small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+main{max-width:1120px;margin:0 auto;padding:14px 16px 28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px;box-shadow:0 1px 3px #0000000d}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}.tile .k{font-size:12px;color:var(--mute)}.tile .v{font-size:20px;font-weight:700}
+input,select{padding:9px 10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+.btn{padding:9px 14px;border:0;border-radius:8px;background:var(--blue);color:#fff;font:inherit;font-weight:600;cursor:pointer}.btn.ghost{background:var(--blue2);color:var(--blue)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.bar input{flex:1;min-width:180px}
+table{width:100%;border-collapse:collapse;font-size:14px}th{text-align:left;color:var(--mute);font-weight:600;font-size:12.5px;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border:0}
+a{color:var(--blue);font-weight:600}.badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;text-transform:uppercase}
+.badge.open{background:var(--red2);color:var(--red)}.badge.closed{background:var(--green2);color:var(--green)}
+.mute{color:var(--mute)}.note{font-size:13px;color:var(--mute)}td.prob{max-width:280px}
+@media(max-width:700px){.hide-sm{display:none}}
+[hidden]{display:none!important}
+</style></head><body>
+<header><div class="top"><img src="../logo.webp" alt="Cytron Technologies"><h1>SmartHub problem reports<small>Cytron staff · private, read from Cytron-Industry/smarthub-units</small></h1>
+<button class="btn ghost" id="out" hidden onclick="localStorage.removeItem('ghtok');location.reload()">Sign out</button></div></header>
+<main>
+<section class="card" id="login"><b>Sign in with your GitHub token</b>
+<p class="note">Fine-grained token with access to Cytron-Industry/smarthub-units, permission Issues: Read. It stays in this browser only and is sent to nothing but api.github.com.</p>
+<div class="bar"><input id="tok" type="password" placeholder="github_pat_..." onkeydown="if(event.key=='Enter')go()"><button class="btn" onclick="go()">Show reports</button></div>
+<p class="note" id="err"></p></section>
+<div id="app" hidden>
+<div class="tiles" id="tiles"></div>
+<section class="card"><div class="bar"><input id="q" placeholder="Search serial, product, problem..." oninput="draw()">
+<select id="st" onchange="draw()"><option value="open">Open</option><option value="closed">Closed</option><option value="">All</option></select>
+<button class="btn ghost" onclick="go()">Refresh</button></div>
+<table><thead><tr><th>#</th><th>Serial</th><th class="hide-sm">Product</th><th>Hardware problems</th><th class="hide-sm">Version</th><th>Received</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="note" id="none" hidden>No reports match.</p></section>
+</div>
+</main>
+<script>
+const $=s=>document.querySelector(s),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const cell=(body,k)=>((body||'').match(new RegExp('^\\| '+k+' \\| (.*) \\|$','m'))||[])[1]||'';  // the report's | key | value | table
+let R=[];
+async function go(){const t=$('#tok').value.trim()||localStorage.getItem('ghtok');if(!t)return;$('#err').textContent='Loading...';
+  try{R=[];for(let p=1;p<=10;p++){const r=await fetch('https://api.github.com/repos/Cytron-Industry/smarthub-units/issues?labels=report&state=all&per_page=100&page='+p,
+      {headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});
+    if(!r.ok)throw new Error(r.status==401?'Token is wrong or expired':r.status==404?'Token has no access to Cytron-Industry/smarthub-units':'GitHub error '+r.status);
+    const j=await r.json();R.push(...j);if(j.length<100)break}}
+  catch(e){$('#err').textContent=e.message;return}
+  localStorage.setItem('ghtok',t);$('#tok').value='';$('#login').hidden=true;$('#app').hidden=false;$('#out').hidden=false;draw()}
+function draw(){const q=$('#q').value.toLowerCase(),st=$('#st').value,day=864e5,now=Date.now();
+  const open=R.filter(i=>i.state=='open').length,wk=R.filter(i=>now-new Date(i.created_at)<7*day).length,units=new Set(R.map(i=>i.title.split(': ')[1])).size;
+  $('#tiles').replaceChildren(...[['Open',open],['Last 7 days',wk],['All reports',R.length],['Units reporting',units]].map(([k,v])=>{const t=el('div',null,'tile');t.append(el('div',k,'k'),el('div',String(v),'v'));return t}));
+  const L=R.filter(i=>(!st||i.state==st)&&(i.title+' '+i.body).toLowerCase().includes(q));
+  $('#rows').replaceChildren(...L.map(i=>{const tr=el('tr'),a=el('a','#'+i.number);a.href=i.html_url;a.target='_blank';const n=el('td');n.append(a);
+    const prod=cell(i.body,'Product'),prob=cell(i.body,'Hardware problems');
+    tr.append(n,el('td',i.title.split(': ')[1]),el('td',prod.split(' · ')[0],'hide-sm'),el('td',prob,'prob'+(prob=='none'?' mute':'')),
+      el('td',cell(i.body,'Dashboard'),'hide-sm mute'),el('td',new Date(i.created_at).toLocaleString(),'mute'));
+    const s=el('td');s.append(el('span',i.state,'badge '+i.state));tr.append(s);return tr}));
+  $('#none').hidden=L.length>0}
+if(localStorage.getItem('ghtok'))go();
+</script></body></html>

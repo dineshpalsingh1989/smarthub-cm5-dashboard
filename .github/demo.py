@@ -14,7 +14,8 @@ DATA = {
                               {"name": "node-red", "state": "exited", "status": "Exited (0) 2 days ago", "image": "nodered/node-red"}],
                "usb": [{"port": "USB 3.0 port 1", "name": "Ultra USB 3.0", "maker": "SanDisk", "id": "0781:5581", "speed": "5000 Mb/s"},
                        {"port": "USB 2.0 / mini PCIe (hub port 2)", "name": "USB-Serial", "maker": "FTDI", "id": "0403:6001", "speed": "12 Mb/s"}],
-               "options": dict(s.DEFAULTS), "beaver": {"installed": True, "busy": False, "msg": "", "port": 9080}},
+               "options": dict(s.DEFAULTS), "beaver": {"installed": True, "busy": False, "msg": "", "port": 9080},
+               "reports": {"waiting": 0, "sent": [{"id": "0", "when": "2026-12-08 14:05", "number": 3, "url": "https://github.com/Cytron-Industry/smarthub-units/issues"}]}},
     "scan": [{"ssid": "Factory-WiFi", "signal": 82, "security": "WPA2"}, {"ssid": "Office", "signal": 64, "security": "WPA2 WPA3"},
              {"ssid": "Guest", "signal": 40, "security": ""}],
     "internet": {"via": "eth0"},
@@ -58,4 +59,6 @@ os.makedirs(out, exist_ok=True)
 with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
     f.write(page)
 shutil.copy("logo.webp", out)
+os.makedirs(os.path.join(out, "reports"), exist_ok=True)  # Cytron staff page: lists private reports after sign-in
+shutil.copy(".github/reports.html", os.path.join(out, "reports", "index.html"))
 print("demo written to", out)
