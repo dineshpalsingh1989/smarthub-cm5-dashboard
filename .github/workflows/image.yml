@@ -1,0 +1,25 @@
+name: image
+# SmartHub OS image: newest Raspberry Pi OS (trixie, 64-bit, desktop) with the dashboard preinstalled, put on the
+# v2.0-beta release. Rebuilt when the dashboard or this build changes on beta (about 20 minutes), or from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    branches: [beta]
+    paths: [smarthub_ap.py, install.sh, logo.webp, .github/image.sh, .github/workflows/image.yml]
+concurrency: {group: image, cancel-in-progress: true}  # only the newest push matters
+permissions:
+  contents: write
+jobs:
+  build:
+    if: github.repository == 'dineshpalsingh1989/smarthub-cm5-dashboard'  # not on the private mirror
+    runs-on: ubuntu-24.04-arm  # same CPU as the CM5: install.sh runs inside the image without emulation
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      IMG: smarthub-cm5-v2.0-beta.img.xz
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image
+        run: sudo bash .github/image.sh "$IMG"
+      - name: Upload to the v2.0-beta release
+        run: gh release upload v2.0-beta "$IMG" "$IMG.sha256" --clobber --repo "${{ github.repository }}"
