@@ -634,6 +634,22 @@ def product(ram_gb, emmc_gb, wifi):  # -> (code or None, description). Sizes rea
     return None, "not a standard variant (%s%dGB RAM, %dGB eMMC)" % ("" if wifi else "no WiFi, ", r, e)
 
 
+def disk_use(dev):  # "x GB used, y GB free" over the mounted partitions of a disk (e.g. nvme0n1), "" if none mounted
+    used = free = 0
+    seen = set()
+    for line in read("/proc/mounts").splitlines():
+        src, mnt = (line.split() + ["", ""])[:2]
+        if src.startswith("/dev/" + dev) and src not in seen:
+            seen.add(src)
+            try:
+                st = os.statvfs(mnt.replace("\\040", " "))  # /proc/mounts writes a space as \040
+            except OSError:
+                continue
+            used += (st.f_blocks - st.f_bfree) * st.f_frsize
+            free += st.f_bavail * st.f_frsize
+    return "%.1f GB used, %.1f GB free" % (used / 1e9, free / 1e9) if seen else ""
+
+
 def hardware():
     rows = []
     add = lambda name, ok, detail: rows.append({"name": name, "ok": ok, "detail": detail})  # ok None = info only
@@ -643,9 +659,15 @@ def hardware():
     mem = int(m.group(1)) / 1048576 if m else 0
     add("RAM", mem > 0, "%d GB" % round(mem) if mem else "unknown")
     emmc = int(read("/sys/block/mmcblk0/size", "0") or 0) * 512
-    add("eMMC storage", emmc > 0, "%.0f GB" % (emmc / 1e9) if emmc else "not found")
-    nvme = sorted(glob.glob("/sys/class/nvme/nvme*"))
-    add("M.2 NVMe SSD", True if nvme else None, read(nvme[0] + "/model") if nvme else "not fitted (optional)")
+    add("eMMC storage", emmc > 0, " · ".join(filter(None, ["%.0f GB" % (emmc / 1e9), disk_use("mmcblk0")])) if emmc else "not found")
+    nvme = sorted(glob.glob("/sys/block/nvme*n1"))
+    if nvme:
+        dev = os.path.basename(nvme[0])
+        size = int(read(nvme[0] + "/size", "0") or 0) * 512
+        add("M.2 NVMe SSD", True, " · ".join(filter(None, [read(nvme[0] + "/device/model").strip(), "%.0f GB" % (size / 1e9),
+                                                            disk_use(dev) or "not mounted (free space unknown)"])))
+    else:
+        add("M.2 NVMe SSD", None, "not fitted (optional)")
     code, desc = product(mem, emmc / 1e9, os.path.exists("/sys/class/net/wlan0"))
     rows.insert(0, {"name": "Product", "ok": True if code else None, "detail": (code + " · " + desc) if code else desc, "code": code})
     add("WiFi", os.path.exists("/sys/class/net/wlan0"), "wlan0" if os.path.exists("/sys/class/net/wlan0") else "not found")
@@ -1281,6 +1303,13 @@ def selftest():
             assert json.loads(base64.b64decode(sent[-1]["content"]))["product"] == "IRIV-SH5-W216"
     finally:
         urllib.request.urlopen, globals()["system"] = real_open, real_system
+    real_read = globals()["read"]
+    try:  # disk_use: partitions of the disk only, each once
+        globals()["read"] = lambda p, d="": "/dev/nvme0n1p1 / ext4 rw 0 0\n/dev/nvme0n1p1 / ext4 rw 0 0\n/dev/sda1 /x vfat rw 0 0\n"
+        assert not hasattr(os, "statvfs") or disk_use("nvme0n1").endswith("GB free")  # no statvfs on a Windows dev PC
+        assert disk_use("mmcblk0") == ""
+    finally:
+        globals()["read"] = real_read
     print("selftest ok")
 
 

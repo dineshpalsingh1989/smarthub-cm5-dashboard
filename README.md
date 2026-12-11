@@ -61,7 +61,7 @@
 | Section | What it shows |
 |---|---|
 | **USB ports** | Each port and what's plugged in (name, maker, speed), for example `USB 3.0 port 1: SanDisk · 5000 Mb/s`. Empty ports say **empty**. The black USB 2.0 ports and the mini PCIe slot are listed by their position on the onboard USB hub. |
-| **Hardware check** (from the SmartHub datasheet) | CM5 model, RAM, eMMC, M.2 NVMe (optional), WiFi, Bluetooth, Ethernet link speed, USB 2.0 hub, HDMI0/1 monitor, RTC + CR2032 battery, CPU temperature, power under-voltage, and the button/LED/buzzer pins. Press **Check again** to refresh. |
+| **Hardware check** (from the SmartHub datasheet) | CM5 model, RAM, eMMC and M.2 NVMe SSD (optional) with size, used and free space (an SSD that is not mounted shows *not mounted*), WiFi, Bluetooth, Ethernet link speed, USB 2.0 hub, HDMI0/1 monitor, RTC + CR2032 battery, CPU temperature, power under-voltage, and the button/LED/buzzer pins. Press **Check again** to refresh. |
 | **System** | OS version, kernel, OS image date, hostname, uptime, number of packages installed |
 | **Software** | Versions of Python, Docker, Docker Compose, NetworkManager, Node.js, Node-RED, Mosquitto, Nginx, Git and Beaver IoT (running or stopped, and its image date), or *not installed* |
 
