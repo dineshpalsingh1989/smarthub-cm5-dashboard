@@ -238,9 +238,22 @@ Same board, Beaver IoT running. A Windows laptop joined `smarthub` like a user a
 
 **Found and fixed: hotspot devices kept dropping off** (seen after pressing *Restart* on a Docker container). The cause was not Docker: NetworkManager also offered **WPA3**, and devices on WPA3 kept dropping off the CM5's hotspot. The hotspot is now **WPA2 only**. SmartHubs with an older hotspot profile are switched to WPA2 the next time the hotspot turns on.
 
+### Port change test (11 Dec 2026)
+
+The dashboard now listens on 8080 and Beaver IoT has port 80. Same board, updated with the one-line installer, which moved the existing Beaver IoT from 9080 to 80 (data kept). 5 rounds with the USER button and a laptop on `smarthub`:
+
+| Test | Result |
+|---|---|
+| `http://192.168.4.1` on the hotspot opens the **SmartHub Dashboard** (port 80 passed to 8080) | ✅ 5 / 5 |
+| `http://192.168.4.1:8080` also opens the dashboard; wrong Host refused (403) | ✅ 5 / 5 |
+| Port 80 rule in place within 2-3 s of the hotspot turning on, ahead of Docker's rules | ✅ 5 / 5 |
+| Beaver IoT at `http://<LAN IP>` (port 80) on the LAN, hotspot on and off | ✅ 5 / 5 |
+| 9080, MQTT 1883, SSH 22, other apps from the hotspot | ✅ blocked |
+| Docker restarted while the hotspot is on: rule stays first, dashboard still opens, Beaver back on the LAN | ✅ |
+| Hotspot off: rule removed, port 8080 closed, Beaver IoT still on port 80 | ✅ 5 / 5 |
+
 ### Not yet confirmed on real hardware
 
-- **Port change (11 Dec 2026, after the tests above):** the dashboard now listens on 8080 and Beaver IoT gets port 80. On the hotspot, `http://192.168.4.1` is passed to the dashboard by a firewall rule. The tests above ran with the dashboard on port 80 and Beaver on 9080. Re-running the installer moves an existing Beaver IoT from 9080 to 80 (it asks first; data is kept).
 
 - **Holding USER a full 15 s** (3 beeps, network reset).
 - **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
