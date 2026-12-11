@@ -326,6 +326,8 @@ The installer **checks your SmartHub before changing anything**. Each check prin
 | Check | What it means |
 |---|---|
 | Compute Module 5 | Right compute module |
+| Raspberry Pi OS bookworm or trixie | Shows which OS and kernel it found. Both get the same dashboard: it picks the right GPIO library itself, and on trixie the installer adds `iptables`. Any other OS: asks before going on |
+| GPIO chip | Which chip has the USER button, LED0 and buzzer (`gpiochip0`, or `gpiochip15` on bookworm with kernel 6.12) |
 | SmartHub onboard USB hub (`1a86:8091`) | It is an IRIV SmartHub CM5 carrier board, not another CM5 board |
 | NetworkManager, gpiozero, libgpiod | Right OS (Raspberry Pi OS Bookworm or newer) |
 | USER button (GPIO4) | Button wired and not pressed |

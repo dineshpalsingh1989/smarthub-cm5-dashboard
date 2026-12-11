@@ -128,6 +128,18 @@ main() {  # wrapped so a half-downloaded script never runs
     local model
     model=$(tr -d '\0' </proc/device-tree/model 2>/dev/null || true)
     [[ $model == *"Compute Module 5"* ]] && ok "$model" || ask_skip "Not a Compute Module 5 ($model)"
+    # one dashboard for both OSes: it picks the GPIO library itself; trixie also gets iptables at step 3
+    local os
+    os=$(. /etc/os-release 2>/dev/null; echo "${VERSION_CODENAME:-unknown}")
+    case $os in
+      trixie) ok "Raspberry Pi OS trixie (Debian 13), kernel $(uname -r): GPIO library v2, iptables added at step 3" ;;
+      bookworm) ok "Raspberry Pi OS bookworm (Debian 12), kernel $(uname -r): GPIO library v1" ;;
+      *) ask_skip "OS '$os' is not Raspberry Pi OS bookworm or trixie - the dashboard is only tested on those" ;;
+    esac
+    local chip
+    chip=$(gpiodetect 2>/dev/null | awk '/pinctrl-rp1/{print $1; exit}')
+    [ -n "$chip" ] && ok "GPIO chip for USER button, LED0 and buzzer: $chip" \
+      || info "GPIO chip pinctrl-rp1 not listed (gpiodetect missing?) - the dashboard looks it up again when it starts"
     # SmartHub has no ID EEPROM; its onboard USB 2.0 hub (QinHeng 1a86:8091) is the best board fingerprint
     lsusb -d 1a86:8091 >/dev/null 2>&1 && ok "SmartHub onboard USB hub (1a86:8091)" \
       || ask_skip "SmartHub USB hub not found - not an IRIV SmartHub CM5? (if it is: add 'dtoverlay=dwc2,dr_mode=host' under [cm5] in /boot/firmware/config.txt and reboot)"
