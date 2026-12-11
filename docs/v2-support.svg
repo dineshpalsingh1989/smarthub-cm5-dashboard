@@ -42,12 +42,12 @@
   <rect x="558" y="136" width="200" height="104" rx="8" fill="#eef2f6" stroke="#e2e7ed"/>
   <g font-size="10" font-family="Consolas,monospace" fill="#16202c">
     <text x="566" y="152" font-weight="700">What went wrong? WiFi drops</text>
-    <text x="566" y="170">| Serial  | 1000000012345678 |</text>
-    <text x="566" y="184">| Product | IRIV-SH5-W432    |</text>
-    <text x="566" y="198">| Version | V2.0             |</text>
-    <text x="566" y="212">| Hardware problems | none |</text>
-    <text x="566" y="228" fill="#6b7684">▸ Last log lines</text>
+    <text x="566" y="170">Serial: 1000000012345678</text>
+    <text x="566" y="184">Product: IRIV-SH5-W432</text>
+    <text x="566" y="198">Dashboard: V2.0</text>
+    <text x="566" y="212">Hardware problems: none</text>
+    <text x="566" y="228" fill="#6b7684">Last log lines: ...</text>
   </g>
-  <rect x="558" y="248" width="200" height="30" rx="8" fill="#0a84c6"/><text x="658" y="268" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">Open GitHub to send it</text>
-  <text x="558" y="298" font-size="10.5" fill="#6b7684">No passwords, no IP addresses.</text>
+  <rect x="558" y="248" width="200" height="30" rx="8" fill="#0a84c6"/><text x="658" y="268" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">Copy report</text>
+  <text x="558" y="298" font-size="10.5" fill="#6b7684">Send it to Cytron support. No passwords or IPs.</text>
 </svg>

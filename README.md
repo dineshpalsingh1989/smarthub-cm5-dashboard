@@ -13,6 +13,8 @@
 ## 🆕 What's new in V2.0
 
 > 👀 **[Try the V2.0 dashboard online](https://dineshpalsingh1989.github.io/smarthub-cm5-dashboard/)**: a demo with sample data, nothing is saved.
+>
+> 📘 **User manual and test report:** [PDF](docs/SmartHub-V2.0-User-Manual.pdf) · [Word](docs/SmartHub-V2.0-User-Manual.docx)
 
 **V2.0 at a glance**
 
@@ -29,13 +31,14 @@
 | 🔒 | No terminal (SSH) for hotspot devices, other websites blocked | Automatic |
 | 🧱 | Beaver IoT / MQTT never on the hotspot IP: only on your Ethernet/WiFi IP | Automatic |
 | 🔀 | Beaver IoT on port **80**; dashboard on 8080, still opened as plain `http://192.168.4.1` on the hotspot | Automatic |
+| 🔴 | Stopped Docker containers, and a stopped Beaver IoT, show a red dot | Devices tab |
 | 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
 | 👁 | Show/Hide button on password boxes | Network tab |
-| 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
+| 🦫 | Beaver IoT card shows running (green) or stopped (red), its web address and MQTT broker on your LAN IP | Devices tab |
 | 📦 | Installer shows the CYTRON SMARTHUB V2.0 banner, checks Docker and Beaver IoT first, and asks "Install Beaver IoT now? [y/n]" if it's missing, waiting for y or n | Install |
 | 🔑 | Dashboard password (optional): people on the hotspot must log in | Network tab |
 | 🏷️ | Serial number of each SmartHub (unique, from the CM5 chip) | System tab |
-| 🆘 | Report a problem: ready-made GitHub issue with serial, versions and log | System tab |
+| 🆘 | Report a problem: ready-made report with serial, versions and log, to copy and send to Cytron support | System tab |
 | 📜 | Log, Restart and Shut down buttons | System tab |
 | 🕒 | Date, time zone and RTC clock; set them from your phone | System tab |
 | ✅ | Automatic tests on every GitHub update | GitHub Actions |
@@ -60,7 +63,7 @@
 | **USB ports** | Each port and what's plugged in (name, maker, speed), for example `USB 3.0 port 1: SanDisk · 5000 Mb/s`. Empty ports say **empty**. The black USB 2.0 ports and the mini PCIe slot are listed by their position on the onboard USB hub. |
 | **Hardware check** (from the SmartHub datasheet) | CM5 model, RAM, eMMC, M.2 NVMe (optional), WiFi, Bluetooth, Ethernet link speed, USB 2.0 hub, HDMI0/1 monitor, RTC + CR2032 battery, CPU temperature, power under-voltage, and the button/LED/buzzer pins. Press **Check again** to refresh. |
 | **System** | OS version, kernel, OS image date, hostname, uptime, number of packages installed |
-| **Software** | Versions of Python, Docker, Docker Compose, NetworkManager, Node.js, Node-RED, Mosquitto, Nginx and Git, or *not installed* |
+| **Software** | Versions of Python, Docker, Docker Compose, NetworkManager, Node.js, Node-RED, Mosquitto, Nginx, Git and Beaver IoT (running or stopped, and its image date), or *not installed* |
 
 ### 3 · The port is freed when the hotspot is off
 
@@ -81,7 +84,7 @@ Find them in the **Network** tab, card **Safety options**. They are saved on the
 | **Turn the hotspot off automatically** | After 15 min with no one connected | When no phone or laptop has been on the hotspot for that long, the SmartHub turns it off by itself (2 short beeps, LED0 off) and the dashboard port is freed. Choose 5, 10, 15, 30 or 60 min, or *Never*. |
 | **Network reset button** | On | Keep holding **USER for 15 seconds** (past the 5 s beep) to rescue a SmartHub you can't reach: Ethernet and WiFi go back to **DHCP**, and the hotspot goes back to **`smarthub` / `smarthub1`** and turns on. The dashboard password is removed. You hear **3 beeps**. Saved WiFi networks are kept. Untick it if nobody should be able to reset the network from the button. Then a forgotten dashboard password can only be cleared over SSH: `sudo systemctl stop smarthub-ap`, set `"pw_hash": ""` in `settings.json` next to `smarthub_ap.py`, `sudo systemctl start smarthub-ap`. |
 | **Share internet with hotspot devices** | Off | Off: phones on the hotspot can open the dashboard but get no internet through the SmartHub. Turn it on only if hotspot devices need internet. Changing it restarts the hotspot, so rejoin it. |
-| **Report a problem (Cytron support)** | On | Shows the **Report a problem** card in the System tab, which sends a report to Cytron support on GitHub. Off: the card is hidden and no report can be made. |
+| **Report a problem (Cytron support)** | On | Shows the **Report a problem** card in the System tab, which makes a report to copy and send to Cytron support. Off: the card is hidden and no report can be made. |
 
 How the button works now:
 
@@ -126,7 +129,7 @@ How the button works now:
 - **The Hardware tile says what's wrong.** With one problem it shows its name (for example *RTC battery*) instead of just *1 issue*.
 - **Show / Hide on passwords.** WiFi and hotspot password boxes have a **Show** button, so you can check what you typed before you save. A typo in the hotspot password is the easiest way to lock yourself out.
 - **Safer "Turn off hotspot".** It is now a red outline button with more space above it, so it isn't mistaken for **Save**. It still asks before turning the hotspot off.
-- **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
+- **Beaver IoT card shows where to find it.** *Status* (green running, red stopped), *Web page* `http://<LAN IP>` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
 - After you save a setting the message now says **Saved ✓**.
 - **Default password warning.** While the hotspot still uses `smarthub1`, the Hotspot card shows an amber note asking you to change it.
 - **Product code in the Hardware check.** The SmartHub reads its RAM and eMMC size and shows its Cytron variant, for example **IRIV-SH5-W432** (Wireless, 4GB RAM, 32GB eMMC), also under the title. Variants: W216, W432, W864, W1664.
@@ -138,11 +141,7 @@ How the button works now:
 
 - **Dashboard password** (Network tab, off by default). Once set, anyone who joins the hotspot must log in before they can see or change anything. Forgot it? Hold USER for **15 s** (network reset): this also removes the dashboard password. The password is stored hashed (PBKDF2), never in plain text, and wrong guesses are slowed to one per second. Logins end when the hotspot turns off or the password changes.
 - **Serial number** (System tab). Every CM5 has a unique serial burned into the chip at the factory, for example `1000000012345678`. It can't be changed and no two SmartHubs share it, so a problem report always traces back to one unit.
-- **Report a problem** (System tab). Press **Make report**, write what went wrong at the top, then **Open GitHub to send it**. GitHub opens a new issue already filled in: serial, product code, dashboard and OS version, uptime, hardware problems, network and Docker state, and the last 25 log lines. It never includes passwords or IP addresses. GitHub issues are **public**, so check the text before sending. The phone needs internet for GitHub: if it doesn't open, turn off WiFi to use mobile data and press it again. You can turn this card off in **Network → Safety options**.
-
-  <p align="center"><img src="docs/v2-report-flow.svg" alt="Phone makes report, SmartHub adds serial and log, customer sends it, it appears in GitHub Issues" width="760"></p>
-
-  - **Where reports go:** [Issues → "SmartHub problem"](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues?q=is%3Aissue+%22SmartHub+problem%22). Each title is `SmartHub problem: <serial>`; search for a serial to see every report from that unit.
+- **Report a problem** (System tab). Press **Make report**, write what went wrong at the top, then **Copy report** and paste it into your message to Cytron support. The report has the serial, product code, dashboard and OS version, uptime, hardware problems, network and Docker state, and the last 25 log lines. It never includes passwords or IP addresses. You can turn this card off in **Network → Safety options**.
 - **Log** (System tab). **Show** lists the dashboard's last 200 log lines (`journalctl -u smarthub-ap`).
 - **Restart / Shut down** (System tab), each asks first. After a restart the hotspot is off: hold USER 5 s to turn it on. After a shut down, unplug the power and plug it back in to start.
 - **Date and time** (System tab). Shows the SmartHub time, time zone, whether it gets internet time, and the RTC clock. **Use this phone's time and time zone** sets the time zone, and also sets the clock (and the RTC) when the SmartHub has no internet time.
@@ -258,7 +257,7 @@ The dashboard now listens on 8080 and Beaver IoT has port 80. Same board, update
 - **Holding USER a full 15 s** (3 beeps, network reset).
 - **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
 - **Date and time** set from a phone with no internet, and the RTC keeping it after a power cut.
-- **Report a problem** opens GitHub from a phone (switching to mobile data) with the text filled in.
+- **Report a problem:** *Copy report* works on iPhone and Android browsers.
 - **Beaver port busy:** with Mosquitto on 1883, *Install Beaver IoT* says the port is in use.
 - **Raspberry Pi OS bookworm:** the USER button still works with the older GPIO library.
 

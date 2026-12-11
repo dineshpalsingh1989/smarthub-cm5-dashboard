@@ -24,7 +24,6 @@ LOGO_FILE = os.path.join(HERE, "logo.webp")
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
 DEFAULTS = {"auto_off": 15, "reset_button": True, "share_internet": False, "pw_hash": "", "report": True}  # report: Report a problem card on/off; auto_off: minutes, 0 = never; pw_hash "" = no dashboard password
 VERSION = "V2.0"
-REPO = "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard"
 UNITS_API = "https://api.github.com/repos/Cytron-Industry/smarthub-units/contents/units/"  # private: Cytron staff only
 # NetworkManager's hotspot DHCP server (dnsmasq) reads this dir; "dhcp-option=3" = give devices no gateway
 NO_INTERNET_FILE = "/etc/NetworkManager/dnsmasq-shared.d/smarthub-no-internet.conf"
@@ -458,7 +457,7 @@ def status():
         ctrs, derr = [], "Docker error: " + str(e)
     return {"ap": ap_active(), "ap_ssid": ssid, "ap_default_pw": default_pw, "devices": devs, "containers": ctrs, "docker_error": derr,
             "usb": usb_devices(), "options": {**{k: v for k, v in settings.items() if k != "pw_hash"}, "pw_set": bool(settings["pw_hash"])},
-            "beaver": {"installed": beaver_installed(ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT}}
+            "beaver": {"installed": beaver_installed(ctrs), "running": any(is_beaver(c) and c["state"] == "running" for c in ctrs), "busy": beaver_lock.locked(), "msg": beaver_msg[0], "port": BEAVER_PORT}}
 
 
 def internet():  # -> interface the SmartHub reaches the internet (Docker Hub) through, e.g. "eth0"; None = no internet
@@ -481,9 +480,12 @@ beaver_lock = threading.Lock()  # held while an install runs
 beaver_msg = [""]               # progress, or why the last install failed
 
 
+def is_beaver(c):
+    return c["name"] == "beaver-iot" or c.get("image", "").startswith(BEAVER_IMAGE)
+
+
 def beaver_installed(ctrs):  # "created" = docker run failed to start it (port busy): not installed
-    return any((c["name"] == "beaver-iot" or c.get("image", "").startswith(BEAVER_IMAGE)) and c.get("state") != "created"
-               for c in ctrs)
+    return any(is_beaver(c) and c.get("state") != "created" for c in ctrs)
 
 
 def usb_partitions(tree):  # lsblk -J tree -> [(device, mountpoint or None)] for filesystems on USB drives
@@ -714,19 +716,19 @@ def logs(n=200):
     return out(["journalctl", "-u", "smarthub-ap", "-n", str(n), "--no-pager", "-o", "short-iso"]) or "No log found"
 
 
-def report():  # problem report for a GitHub issue: no passwords, no IP addresses
+def report():  # problem report the user copies and sends to Cytron support: no passwords, no IP addresses
     y, st = system(), status()
     prod = next((h["detail"] for h in y["hardware"] if h["name"] == "Product"), "unknown")
     bad = "; ".join(h["name"] + ": " + h["detail"] for h in y["hardware"] if h["ok"] is False) or "none"
     ctrs = ", ".join(c["name"] + " " + c["state"] for c in st["containers"]) or st["docker_error"] or "none"
     log = "\n".join(report_log(logs(500).splitlines()))
     body = "\n".join([
-        "**What went wrong?** (write here)", "", "",
-        "| | |", "|---|---|", "| Serial | `%s` |" % y["serial"], "| Product | %s |" % prod, "| Dashboard | %s |" % VERSION,
-        "| OS | %s, kernel %s |" % (y["os"], y["kernel"]), "| Uptime | %s |" % y["uptime"], "| Hardware problems | %s |" % bad,
-        "| Network | %s |" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "| Docker | %s |" % ctrs,
-        "", "<details><summary>Last log lines</summary>", "", "```", log, "```", "</details>"])
-    return {"title": "SmartHub problem: %s" % y["serial"], "body": body, "url": REPO + "/issues/new"}
+        "SmartHub problem report", "", "What went wrong? (write here)", "", "",
+        "Serial: %s" % y["serial"], "Product: %s" % prod, "Dashboard: %s" % VERSION,
+        "OS: %s, kernel %s" % (y["os"], y["kernel"]), "Uptime: %s" % y["uptime"], "Hardware problems: %s" % bad,
+        "Network: %s" % "; ".join(d["device"] + " " + d["state"] for d in st["devices"]), "Docker: %s" % ctrs,
+        "", "Last log lines:", log])
+    return {"body": body}
 
 
 def report_log(lines, n=25):  # last n real events: the page's 10 s refreshes (successful GETs) would push errors out
@@ -741,6 +743,9 @@ def system():
     apps += [{"name": n, "version": first_line(c)} for n, c in SOFTWARE]
     nr = glob.glob("/usr/lib/node_modules/node-red/package.json") + glob.glob("/usr/local/lib/node_modules/node-red/package.json")
     apps.append({"name": "Node-RED", "version": json.loads(read(nr[0], "{}")).get("version") if nr else None})
+    st, img = (out(["docker", "inspect", "-f", "{{.State.Status}} {{.Image}}", "beaver-iot"]).split() + ["", ""])[:2]
+    built = out(["docker", "image", "inspect", "-f", "{{.Created}}", img])[:10] if img else ""  # the image has no version label
+    apps.append({"name": "Beaver IoT", "version": st and "%s, image of %s" % ("running" if st == "running" else "stopped", built or "unknown")})
     try:
         pkgs = len(subprocess.run(["dpkg-query", "-f", ".\n", "-W"], capture_output=True, text=True, timeout=20).stdout.split())
     except (OSError, subprocess.TimeoutExpired):
@@ -970,9 +975,9 @@ textarea{width:100%;padding:10px;font:12.5px/1.4 ui-monospace,monospace;color:va
 <button class="btn ghost" onclick="post('time',{epoch:Math.floor(Date.now()/1000),tz:Intl.DateTimeFormat().resolvedOptions().timeZone})">Use this phone's time and time zone</button>
 <p class="note">With internet the SmartHub keeps its own clock right; then only the time zone changes.</p></section>
 <section class="card" id="report"><h2>Report a problem</h2>
-<p class="note">Makes a report for Cytron support on GitHub: serial number, product, versions, hardware check and the last log lines. No passwords or IP addresses.</p>
+<p class="note">Makes a report for Cytron support: serial number, product, versions, hardware check and the last log lines. No passwords or IP addresses. Copy it and send it to Cytron support.</p>
 <button class="btn ghost" onclick="mkreport()">Make report</button><div id="rep" hidden><label for="rept">Write what went wrong at the top</label><textarea id="rept" rows="12"></textarea>
-<button class="btn" onclick="sendreport()">Open GitHub to send it</button><button class="btn ghost" onclick="$('#rept').select();document.execCommand('copy');toast('Copied')">Copy text</button>
+<button class="btn" onclick="$('#rept').select();document.execCommand('copy');toast('Copied: paste it into your message to Cytron support')">Copy report</button>
 <p class="note warn">GitHub issues are public: check the text first. GitHub needs internet on your phone: if it doesn't open, turn off WiFi (use mobile data) and press it again.</p></div></section>
 <section class="card"><h2>Log <button class="btn ghost sm" style="margin:0" onclick="showlog()">Show</button></h2><pre class="log" id="log" hidden></pre></section>
 <section class="card"><h2>Software</h2><div id="sw">Loading...</div></section>
@@ -1004,9 +1009,7 @@ async function post(path,data){
 async function dologin(){try{const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:$('#lpw').value})});
   if(!r.ok)return toast((await r.json()).error,1);$('#lpw').value='';document.body.classList.remove('locked');load();sysload()}catch(e){toast('Connection lost',1)}}
 function power(a){if(confirm(a=='reboot'?'Restart the SmartHub? The hotspot goes off: hold USER 5 s to turn it on again.':'Shut down the SmartHub? To start it again, unplug the power and plug it back in.'))post('power',{action:a})}
-let RP;async function mkreport(){toast('Making report...');try{RP=await (await api('report')).json()}catch(e){return}$('#rept').value=RP.body;$('#rep').hidden=false;toast('Report ready')}
-function sendreport(){let b=$('#rept').value;while(b.length>200&&encodeURIComponent(b).length>6500)b=b.slice(0,-200);  // GitHub refuses very long links
-  window.open(RP.url+'?title='+encodeURIComponent(RP.title)+'&body='+encodeURIComponent(b),'_blank')}
+async function mkreport(){toast('Making report...');let r;try{r=await (await api('report')).json()}catch(e){return}$('#rept').value=r.body;$('#rep').hidden=false;toast('Report ready')}
 async function showlog(){try{$('#log').textContent=(await (await api('logs')).json()).log}catch(e){return}$('#log').hidden=false;$('#log').scrollTop=1e9}
 function send(id){const d={};$$('#'+id+' [name]').forEach(e=>d[e.name]=e.value);post(id,d)}
 async function scan(){toast('Searching...');
@@ -1018,7 +1021,7 @@ function kv(k,v,dot,muted){const r=el('div','kv'),b=el('b');if(dot!==undefined)b
 function tile(k,v,dot,go){const t=el('button','tile'),h=el('div','k');t.type='button';h.append(el('i','dot '+(dot||'')),k);t.append(h,el('div','v',v));
   t.onclick=()=>{$('nav [data-go='+go[0]+']').click();$(go[1]).closest('section').scrollIntoView({behavior:'smooth'})};return t}  // tap = open its card
 const ip=x=>(x&&x.ip||'').split(' | ')[0].split('/')[0];
-const ccls=c=>c.state=='running'?'g':(c.state=='created'||/Exited \\(0\\)/.test(c.status))?'n':'r';
+const ccls=c=>c.state=='running'?'g':c.state=='created'?'n':'r';  // stopped = red
 function tiles(){const dv=n=>(S.devices||[]).find(x=>x.device==n)||{},e=dv('eth0'),w=dv('wlan0'),cs=S.containers||[];
   const run=cs.filter(c=>c.state=='running').length,bad=cs.filter(c=>ccls(c)=='r').length,hot=w.connection=='smarthub-ap';
   const t=Y&&Y.hardware.find(h=>h.name=='CPU temperature'),bad1=Y&&Y.hardware.filter(h=>h.ok===false),iss=bad1&&bad1.length;
@@ -1048,7 +1051,8 @@ async function netload(){if(netbusy)return;netbusy=1;  // the check can take sec
 function bvr(){const b=S.beaver,x=$('#beaver');if(!b)return;
   if(S.docker_error)return x.replaceChildren(el('p','note','Beaver IoT runs in Docker. '+S.docker_error));
   if(b.installed){const a=ip((S.devices||[]).find(d=>d.device=='eth0'));
-    const h=a||'<SmartHub LAN IP>';return x.replaceChildren(kv('Web page','http://'+h+(b.port==80?'':':'+b.port),'g'),kv('MQTT broker',h+':1883','g'),
+    const h=a||'<SmartHub LAN IP>',d=b.running?'g':'r';return x.replaceChildren(kv('Status',b.running?'running':'stopped: press Start in the Docker card',d),
+      kv('Web page','http://'+h+(b.port==80?'':':'+b.port),d),kv('MQTT broker',h+':1883',d),
       el('p','note','Use these from your office or factory network (Ethernet). Beaver IoT and MQTT are blocked on the hotspot address 192.168.4.1.'))}
   if(b.busy)return x.replaceChildren(el('p',null,b.msg+' Keep the SmartHub powered on.'));
   const r=[];if(b.msg)r.push(kv('Last try',b.msg,'r'));r.push(el('p',null,'Beaver IoT is not installed.'));
@@ -1059,7 +1063,7 @@ function bvr(){const b=S.beaver,x=$('#beaver');if(!b)return;
   r.push(u,el('p','note','USB pendrive: download beaver-iot.tar.gz from the SmartHub dashboard GitHub page (Releases), copy it to the top folder of the pendrive and plug it into any USB port.'));
   x.replaceChildren(...r)}
 function crow(c){const r=el('div','ctr'),k=ccls(c),h=el('div');
-  h.append(el('b',null,c.name),el('span','badge '+k,k=='r'?'error':c.state));r.append(h,el('div','s',c.status));
+  h.append(el('b',null,c.name),el('span','badge '+k,c.state=='exited'?'stopped':c.state));r.append(h,el('div','s',c.status));
   for(const a of c.state=='running'?['restart','stop']:['start','restart']){
     const b=el('button','btn sm'+(a=='stop'?' red':' ghost'),a[0].toUpperCase()+a.slice(1));b.onclick=()=>dock(c.name,a);r.append(b)}
   return r}
