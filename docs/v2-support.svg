@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 330" font-family="Segoe UI,Helvetica,Arial,sans-serif">
+  <rect x="2" y="2" width="796" height="326" rx="24" fill="#EAF5FC" stroke="#cfe6f5" stroke-width="3"/>
+  <rect x="24" y="16" width="116" height="28" rx="14" fill="#ffd23f" stroke="#1d2330" stroke-width="2"/>
+  <text x="82" y="35" font-size="13" font-weight="800" fill="#1d2330" text-anchor="middle">NEW in V2.0</text>
+
+  <!-- 1. Log in -->
+  <rect x="24" y="58" width="236" height="252" rx="14" fill="#fff" stroke="#cfe6f5" stroke-width="3"/>
+  <text x="42" y="86" font-size="15" font-weight="800" fill="#16202c">🔑 Log in</text>
+  <text x="42" y="112" font-size="11" fill="#6b7684">Dashboard password</text>
+  <rect x="42" y="120" width="200" height="34" rx="8" fill="#fff" stroke="#e2e7ed" stroke-width="2"/>
+  <text x="54" y="142" font-size="16" fill="#16202c" letter-spacing="2">••••••••</text>
+  <text x="206" y="141" font-size="11" font-weight="700" fill="#0a84c6">Show</text>
+  <rect x="42" y="164" width="200" height="34" rx="8" fill="#0a84c6"/>
+  <text x="142" y="186" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">Log in</text>
+  <text x="42" y="222" font-size="11" fill="#6b7684">Optional, off by default.</text>
+  <text x="42" y="238" font-size="11" fill="#6b7684">Set it in Network · Dashboard password.</text>
+  <rect x="42" y="252" width="200" height="44" rx="8" fill="#fff3d9"/>
+  <text x="52" y="270" font-size="11" font-weight="700" fill="#c27c0e">Forgot it? Hold USER 15 s:</text>
+  <text x="52" y="286" font-size="11" fill="#c27c0e">network reset removes it (3 beeps)</text>
+
+  <!-- 2. System: serial + restart -->
+  <rect x="282" y="58" width="236" height="252" rx="14" fill="#fff" stroke="#cfe6f5" stroke-width="3"/>
+  <text x="300" y="86" font-size="15" font-weight="800" fill="#16202c">🏷️ System</text>
+  <g font-size="11.5">
+    <text x="300" y="114" font-weight="700" fill="#16202c">Serial number</text><text x="396" y="114" fill="#0a84c6" font-weight="700" font-size="11">1000000012345678</text>
+    <line x1="300" y1="124" x2="500" y2="124" stroke="#e2e7ed"/>
+    <text x="300" y="142" font-weight="700" fill="#16202c">OS</text><text x="396" y="142" fill="#6b7684">Debian 12 bookworm</text>
+    <line x1="300" y1="152" x2="500" y2="152" stroke="#e2e7ed"/>
+    <text x="300" y="170" font-weight="700" fill="#16202c">Uptime</text><text x="396" y="170" fill="#6b7684">2d 5h 12m</text>
+  </g>
+  <rect x="300" y="184" width="84" height="30" rx="8" fill="#e4f2fb"/><text x="342" y="204" font-size="12" font-weight="700" fill="#0a84c6" text-anchor="middle">Restart</text>
+  <rect x="392" y="184" width="100" height="30" rx="8" fill="#d03a2f"/><text x="442" y="204" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">Shut down</text>
+  <text x="300" y="240" font-size="11" fill="#6b7684">Serial is burned into the CM5 chip</text>
+  <text x="300" y="256" font-size="11" fill="#6b7684">at the factory: unique, can't change.</text>
+  <text x="300" y="282" font-size="11" fill="#6b7684">📜 Log card: last 200 lines</text>
+  <text x="300" y="298" font-size="11" fill="#6b7684">🕒 Date and time: from your phone</text>
+
+  <!-- 3. Report a problem -->
+  <rect x="540" y="58" width="236" height="252" rx="14" fill="#fff" stroke="#cfe6f5" stroke-width="3"/>
+  <text x="558" y="86" font-size="15" font-weight="800" fill="#16202c">🆘 Report a problem</text>
+  <rect x="558" y="98" width="200" height="30" rx="8" fill="#e4f2fb"/><text x="658" y="118" font-size="12" font-weight="700" fill="#0a84c6" text-anchor="middle">Make report</text>
+  <rect x="558" y="136" width="200" height="104" rx="8" fill="#eef2f6" stroke="#e2e7ed"/>
+  <g font-size="10" font-family="Consolas,monospace" fill="#16202c">
+    <text x="566" y="152" font-weight="700">What went wrong? WiFi drops</text>
+    <text x="566" y="170">| Serial  | 1000000012345678 |</text>
+    <text x="566" y="184">| Product | IRIV-SH5-W432    |</text>
+    <text x="566" y="198">| Version | V2.0-beta        |</text>
+    <text x="566" y="212">| Hardware problems | none |</text>
+    <text x="566" y="228" fill="#6b7684">▸ Last log lines</text>
+  </g>
+  <rect x="558" y="248" width="200" height="30" rx="8" fill="#0a84c6"/><text x="658" y="268" font-size="12" font-weight="700" fill="#fff" text-anchor="middle">Open GitHub to send it</text>
+  <text x="558" y="298" font-size="10.5" fill="#6b7684">No passwords, no IP addresses.</text>
+</svg>
