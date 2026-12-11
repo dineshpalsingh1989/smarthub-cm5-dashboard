@@ -145,14 +145,18 @@ def ap_active():
     return "activated" in nm("-g", "GENERAL.STATE", "con", "show", AP, check=False)
 
 
+WPA2_ONLY = ("wifi-sec.pmf", "disable")  # else NM also offers WPA3 (SAE), and hotspot devices on WPA3 keep dropping (CM5 WiFi, tested 11 Dec 2026)
+
+
 def ensure_ap():
     if nm("-g", "connection.id", "con", "show", AP, check=False).strip():
+        nm("con", "modify", AP, *WPA2_ONLY)  # profiles made by older versions offered WPA3 too
         return
     nm("con", "add", "type", "wifi", "ifname", "wlan0", "con-name", AP, "autoconnect", "no",
        "ssid", "smarthub", "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
        "ipv4.method", "shared", "ipv4.addresses", "192.168.4.1/24",  # shared = NM runs DHCP for clients
        "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", "smarthub1",
-       "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp")
+       "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp", *WPA2_ONLY)
 
 
 def ap_on():

@@ -233,9 +233,26 @@ A *busy user* sends a request every 0.2–1 s; the page itself refreshes every 1
 
 **Memory is the limit on 2 GB units with Beaver IoT:** Beaver's Java uses about 816 MB, leaving 70–250 MB free. CPU and heat have plenty of headroom. For Beaver IoT plus other containers, choose a 4 GB or 8 GB SmartHub. Full results: [issue #2](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues/2#issuecomment-7574269036).
 
+### Hotspot test (11 Dec 2026)
+
+Same board, Beaver IoT running. A Windows laptop joined `smarthub` like a user after each USER button press (the 5 s hold simulated on GPIO4).
+
+| Test | Result |
+|---|---|
+| USER button, 10 rounds: `http://192.168.4.1` opens the **SmartHub Dashboard, never Beaver IoT** | ✅ 10 / 10 |
+| Same, again with the WPA2 fix below | ✅ 6 / 6 rounds where the laptop joined |
+| Beaver IoT 9080, MQTT 1883, other apps, SSH 22 from the hotspot | ✅ blocked in every round |
+| Wrong address (Host header) on 192.168.4.1 | ✅ refused (403) |
+| Dashboard listens only on `192.168.4.1:80`, nothing on the LAN while the hotspot is on | ✅ |
+| Hotspot off: port 80 freed, firewall removed, WiFi back on the office network, Beaver IoT on the LAN | ✅ every round, under 12 s |
+| Hotspot device gets no internet (sharing off) | ✅ no gateway |
+| Auto-off with nobody connected | ✅ |
+| Laptop stays on the hotspot 6 min while Beaver IoT is restarted from the dashboard | ✅ with WPA2: 1 failed check of 125 (before: 102 of 134) |
+
+**Found and fixed: hotspot devices kept dropping off** (seen after pressing *Restart* on a Docker container). The cause was not Docker: NetworkManager also offered **WPA3**, and devices on WPA3 kept dropping off the CM5's hotspot. The hotspot is now **WPA2 only**. SmartHubs with an older hotspot profile are switched to WPA2 the next time the hotspot turns on.
+
 ### Beta: still to confirm on real hardware
 
-- **From a phone on the hotspot:** SSH to `192.168.4.1` is refused; `192.168.4.1:9080` (Beaver) and MQTT `192.168.4.1:1883` don't answer; no internet with the switch off.
 - **Holding USER a full 15 s** (3 beeps, network reset).
 - **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
 - **Date and time** set from a phone with no internet, and the RTC keeping it after a power cut.
@@ -496,6 +513,7 @@ Run the same install line again, or download the newest package from [Releases](
 | Can't see `smarthub` WiFi | Wait 10 s after the beep. Check LED0 is flashing |
 | Page doesn't open | Use the exact address from the installer, with `:8080` if it printed that |
 | Wrong page opens (e.g. Beaver-IoT) | Add `:8080` to the address |
+| Phone or laptop keeps dropping off the hotspot | Update the dashboard: V2.0 uses WPA2 only. Forget the `smarthub` WiFi on the phone and join again |
 | Page still doesn't open | You are not on the `smarthub` WiFi, or the hotspot is off. Hold USER 5 s, wait for the beep, join `smarthub`, then open the address again |
 | Hotspot turned off by itself | Auto-off: nobody was connected for 15 min. Hold USER 5 s to turn it on again, or change it in **Safety options** |
 | "Beaver IoT install failed: it could not start" | Another app uses port 9080 or 1883 (MQTT), often Mosquitto: `sudo ss -ltnp \| grep -E ':(9080\|1883)'`. Stop it, then press Install again |
