@@ -4,7 +4,7 @@ name: beaver-iot-usb
 on:
   workflow_dispatch:
   push:
-    branches: [beta]
+    branches: [main]
     paths: [.github/workflows/beaver-usb.yml]
 permissions:
   contents: write

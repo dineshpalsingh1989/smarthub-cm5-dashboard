@@ -204,7 +204,7 @@ Found and fixed during this test: the USER button did nothing on trixie (newer G
 
 ### Stress test (10 Dec 2026)
 
-Same board (IRIV-SH5-W216, 2 GB RAM, trixie), dashboard V2.0-beta, Beaver IoT running the whole time. About 20 minutes and ~4,000 dashboard requests: **no crash, no failed request, no memory leak, no thermal throttling.**
+Same board (IRIV-SH5-W216, 2 GB RAM, trixie), dashboard V2.0, Beaver IoT running the whole time. About 20 minutes and ~4,000 dashboard requests: **no crash, no failed request, no memory leak, no thermal throttling.**
 
 | Test | Result |
 |---|---|
@@ -279,7 +279,7 @@ ps -o %cpu,rss,etime -p $(systemctl show smarthub-ap -p MainPID --value)   # CPU
 
 ## Ready image (Raspberry Pi OS trixie + dashboard)
 
-No terminal needed: the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta) has the ready image **`smarthub-cm5-v2.0-beta.img.xz`**, the official Raspberry Pi OS trixie (64-bit, with desktop) with this dashboard already installed. Nothing else of Raspberry Pi OS is changed.
+No terminal needed: the [V2.0 release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0) has the ready image **`smarthub-cm5-v2.0.img.xz`**, the official Raspberry Pi OS trixie (64-bit, with desktop) with this dashboard already installed. Nothing else of Raspberry Pi OS is changed.
 
 1. Put the SmartHub's CM5 eMMC in USB boot mode and connect it to your PC (`rpiboot`, as for any CM5).
 2. In **Raspberry Pi Imager**: *Choose OS → Use custom* → pick the `.img.xz`. You may set user, WiFi and SSH in Imager's settings.

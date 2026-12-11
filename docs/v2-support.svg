@@ -44,7 +44,7 @@
     <text x="566" y="152" font-weight="700">What went wrong? WiFi drops</text>
     <text x="566" y="170">| Serial  | 1000000012345678 |</text>
     <text x="566" y="184">| Product | IRIV-SH5-W432    |</text>
-    <text x="566" y="198">| Version | V2.0-beta        |</text>
+    <text x="566" y="198">| Version | V2.0             |</text>
     <text x="566" y="212">| Hardware problems | none |</text>
     <text x="566" y="228" fill="#6b7684">▸ Last log lines</text>
   </g>
