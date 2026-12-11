@@ -313,7 +313,7 @@ Check the download with the `.sha256` file next to it. `cat /etc/smarthub-image`
 
 ## Step 1 · Install
 
-<p align="center"><img src="docs/step1-install.svg" alt="Run the install command; every check shows OK" width="760"></p>
+<p align="center"><img src="docs/step1-install.svg" alt="Run the install command; every check shows OK, including the OS (bookworm or trixie)" width="760"></p>
 
 Open a terminal on the SmartHub (keyboard + screen, or SSH) and paste **one** line:
 
