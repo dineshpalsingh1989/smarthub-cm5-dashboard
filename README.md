@@ -28,6 +28,7 @@
 | 🌐 | Internet sharing for hotspot devices, off by default | Safety options |
 | 🔒 | No terminal (SSH) for hotspot devices, other websites blocked | Automatic |
 | 🧱 | Beaver IoT / MQTT never on the hotspot IP: only on your Ethernet/WiFi IP | Automatic |
+| 🔀 | Beaver IoT on port **80**; dashboard on 8080, still opened as plain `http://192.168.4.1` on the hotspot | Automatic |
 | 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
 | 👁 | Show/Hide button on password boxes | Network tab |
 | 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
@@ -117,7 +118,7 @@ How the button works now:
   3. Plug the pendrive into any SmartHub USB port, then press **Devices → Beaver IoT → Install from USB pendrive**. The pendrive is mounted read-only and unmounted afterwards.
 
   The file is the official `milesight/beaver-iot` arm64 image, unchanged ([MIT licensed](https://github.com/Milesight-IoT/beaver-iot)), rebuilt by a GitHub Action. To make it yourself instead: `docker pull --platform linux/arm64 milesight/beaver-iot` then `docker save milesight/beaver-iot -o beaver-iot.tar`.
-- Beaver IoT runs with `--restart unless-stopped`, data in `/var/lib/beaver-iot`, MQTT on 1883. Its web page is on port **80**, or **9080** if this dashboard already uses port 80. Open it from your LAN at the SmartHub's Ethernet/WiFi IP (DHCP or fixed). It is never reachable on the hotspot IP `192.168.4.1`, so Beaver and its MQTT broker only ever use your network IP.
+- Beaver IoT runs with `--restart unless-stopped`, data in `/var/lib/beaver-iot`, MQTT on 1883. Its web page is on port **80**: the dashboard itself listens on 8080, and while the hotspot is on, `http://192.168.4.1` (port 80) on the hotspot is passed to the dashboard, never to Beaver. Open it from your LAN at the SmartHub's Ethernet/WiFi IP (DHCP or fixed). It is never reachable on the hotspot IP `192.168.4.1`, so Beaver and its MQTT broker only ever use your network IP.
 
 ### 8 · Design updates
 
@@ -125,11 +126,11 @@ How the button works now:
 - **The Hardware tile says what's wrong.** With one problem it shows its name (for example *RTC battery*) instead of just *1 issue*.
 - **Show / Hide on passwords.** WiFi and hotspot password boxes have a **Show** button, so you can check what you typed before you save. A typo in the hotspot password is the easiest way to lock yourself out.
 - **Safer "Turn off hotspot".** It is now a red outline button with more space above it, so it isn't mistaken for **Save**. It still asks before turning the hotspot off.
-- **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>:9080` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
+- **Beaver IoT card shows where to find it.** *Web page* `http://<LAN IP>` and *MQTT broker* `<LAN IP>:1883`, using the SmartHub's Ethernet IP, with a note that both are blocked on the hotspot address `192.168.4.1`.
 - After you save a setting the message now says **Saved ✓**.
 - **Default password warning.** While the hotspot still uses `smarthub1`, the Hotspot card shows an amber note asking you to change it.
 - **Product code in the Hardware check.** The SmartHub reads its RAM and eMMC size and shows its Cytron variant, for example **IRIV-SH5-W432** (Wireless, 4GB RAM, 32GB eMMC), also under the title. Variants: W216, W432, W864, W1664.
-- **Beaver IoT install that can't start is reported.** If port 9080 or 1883 is already used (for example by Mosquitto), the dashboard and installer now say so and offer the install again, instead of showing Beaver as installed when it never started.
+- **Beaver IoT install that can't start is reported.** If port 80 or 1883 is already used (for example by Mosquitto), the dashboard and installer now say so and offer the install again, instead of showing Beaver as installed when it never started.
 
 ### 9 · Password, serial number, problem report, log, time
 
@@ -239,6 +240,8 @@ Same board, Beaver IoT running. A Windows laptop joined `smarthub` like a user a
 
 ### Not yet confirmed on real hardware
 
+- **Port change (11 Dec 2026, after the tests above):** the dashboard now listens on 8080 and Beaver IoT gets port 80. On the hotspot, `http://192.168.4.1` is passed to the dashboard by a firewall rule. The tests above ran with the dashboard on port 80 and Beaver on 9080. Re-running the installer moves an existing Beaver IoT from 9080 to 80 (it asks first; data is kept).
+
 - **Holding USER a full 15 s** (3 beeps, network reset).
 - **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
 - **Date and time** set from a phone with no internet, and the RTC keeping it after a power cut.
@@ -323,7 +326,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   ```bash
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --force
   ```
-- Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open, for example `http://192.168.4.1:8080`. **Write it down.**
+- Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open: `http://192.168.4.1`.
 
 **Beaver IoT.** The installer starts with the `/////////////// CYTRON SMARTHUB V2.0 ///////////////` banner and already shows in step 1 whether Docker and Beaver IoT are installed. After the dashboard is installed (step 4), it asks about anything missing and **waits for your answer**: type **`y`** (yes) or **`n`** (no). Pressing Enter alone asks again.
 
@@ -338,7 +341,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   ```bash
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --beaver
   ```
-- Beaver uses the same settings as the dashboard's Install button: web page on port **9080** (or **80** if the dashboard is on another port), MQTT on **1883**, data in `/var/lib/beaver-iot`. Open it at the SmartHub's LAN IP, never `192.168.4.1`.
+- Beaver uses the same settings as the dashboard's Install button: web page on port **80**, MQTT on **1883**, data in `/var/lib/beaver-iot`. Open it at the SmartHub's LAN IP, never `192.168.4.1`.
 
 **Cytron staff: record the serial number.** Add `--register` to keep a record of this SmartHub in the private repo [Cytron-Industry/smarthub-units](https://github.com/Cytron-Industry/smarthub-units). It needs a Cytron GitHub login, so customers can't see or use it.
 
@@ -391,12 +394,11 @@ On your phone or laptop, open the WiFi settings and join:
 
 ## Step 4 · Open the dashboard
 
-<p align="center"><img src="docs/step4-browser.svg" alt="Open a browser and type 192.168.4.1:8080" width="760"></p>
+<p align="center"><img src="docs/step4-browser.svg" alt="Open a browser and type 192.168.4.1" width="760"></p>
 
-Open any browser and type the address the installer printed:
+Open any browser and type **`http://192.168.4.1`**.
 
-- **`http://192.168.4.1:8080`** if another app (such as Beaver-IoT) already uses port 80
-- **`http://192.168.4.1`** otherwise
+The dashboard listens on port 8080 (`http://192.168.4.1:8080` works too). While the hotspot is on, the SmartHub passes the hotspot's port 80 to it, so the plain address opens the dashboard and port 80 stays free for Beaver IoT on your network.
 
 > 🔒 **The dashboard only opens through the SmartHub hotspot.** In V2.0 it only runs while the hotspot is on, and only on the hotspot address `192.168.4.1`. From your normal office or factory network the page doesn't open at all, and with the hotspot off the port is closed. This is on purpose. The dashboard can change network settings and stop Docker containers (and has no login unless you set a [dashboard password](#passwords)), so a person must be at the device and hold the USER button to use it.
 >
@@ -497,12 +499,11 @@ Run the same install line again, or download the newest package from [Releases](
 | No beep when holding USER | `sudo systemctl status smarthub-ap`. Is it *active (running)*? |
 | 5 fast beeps | `sudo journalctl -u smarthub-ap -n 30` shows the error |
 | Can't see `smarthub` WiFi | Wait 10 s after the beep. Check LED0 is flashing |
-| Page doesn't open | Use the exact address from the installer, with `:8080` if it printed that |
-| Wrong page opens (e.g. Beaver-IoT) | Add `:8080` to the address |
+| Page doesn't open | Try `http://192.168.4.1:8080` |
 | Phone or laptop keeps dropping off the hotspot | Update the dashboard: V2.0 uses WPA2 only. Forget the `smarthub` WiFi on the phone and join again |
 | Page still doesn't open | You are not on the `smarthub` WiFi, or the hotspot is off. Hold USER 5 s, wait for the beep, join `smarthub`, then open the address again |
 | Hotspot turned off by itself | Auto-off: nobody was connected for 15 min. Hold USER 5 s to turn it on again, or change it in **Safety options** |
-| "Beaver IoT install failed: it could not start" | Another app uses port 9080 or 1883 (MQTT), often Mosquitto: `sudo ss -ltnp \| grep -E ':(9080\|1883)'`. Stop it, then press Install again |
+| "Beaver IoT install failed: it could not start" | Another app uses port 80 or 1883 (MQTT), often Mosquitto or a web server: `sudo ss -ltnp \| grep -E ':(80\|1883) '`. Stop it, then press Install again |
 | Forgot the hotspot password, or a wrong static IP | Hold USER for **15 s** until you hear 3 beeps: network back to DHCP, hotspot back to `smarthub` / `smarthub1` |
 
 Live log: `sudo journalctl -u smarthub-ap -f`

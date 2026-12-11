@@ -6,7 +6,8 @@ Hold again 5 s            -> AP off (2 short beeps). Error = 5 fast beeps.
 Keep holding to 15 s      -> network reset (3 beeps): eth0 + WiFi DHCP, hotspot smarthub/smarthub1 and on, no dashboard password.
 Hotspot turns itself off after N minutes with no one connected (dashboard option, default 15).
 LED0 (GPIO20) flashes while the AP is on.
-Browse http://192.168.4.1:<SMARTHUB_PORT> while connected to the AP (default port 80).
+Browse http://192.168.4.1 while connected to the AP. The server listens on SMARTHUB_PORT (default 8080);
+while the AP is on, hotspot requests to port 80 are redirected to it, so port 80 stays free for Beaver IoT.
 The web server only exists while the AP is on: AP off = port closed, free for other software.
 
 Install/update: see README.md (one-line install.sh).   Self-test:  python3 smarthub_ap.py test
@@ -17,7 +18,7 @@ import urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AP, WIFI, ETH = "smarthub-ap", "smarthub-wifi", "smarthub-eth"  # NetworkManager profile names
-PORT = int(os.environ.get("SMARTHUB_PORT", 80))  # 80 is taken if Beaver-IoT/docker runs on the box
+PORT = int(os.environ.get("SMARTHUB_PORT", 8080))  # port 80 belongs to Beaver IoT; hotspot port 80 is redirected here
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_FILE = os.path.join(HERE, "logo.webp")
 SETTINGS_FILE = os.path.join(HERE, "settings.json")  # installer only replaces the .py/.webp, so this survives updates
@@ -293,7 +294,28 @@ def fw_rules():  # hotspot devices may only reach the dashboard + DHCP/DNS, not 
             ["DOCKER-USER", "-i", "wlan0", "-m", "conntrack", "--ctstate", "DNAT"]]  # docker -p ports skip INPUT
 
 
+REDIRECT = ["PREROUTING", "-i", "wlan0", "-d", "192.168.4.1", "-p", "tcp", "--dport", "80", "-m", "comment",
+            "--comment", "smarthub-ap", "-j", "REDIRECT", "--to-ports", str(PORT)]
+
+
+def redirect80(on):  # phones open plain http://192.168.4.1 while Beaver IoT keeps port 80 on the LAN
+    if PORT == 80:
+        return
+    nat = ["iptables", "-t", "nat"]
+    try:
+        first = subprocess.run(nat + ["-S", "PREROUTING"], capture_output=True, text=True, timeout=10).stdout.splitlines()[1:2]
+        if on and first and "smarthub-ap" in first[0]:
+            return  # in place and first: ahead of Docker's rule that would send port 80 to Beaver
+        while not subprocess.run(nat + ["-D", *REDIRECT], capture_output=True, timeout=10).returncode:
+            pass
+        if on:
+            subprocess.run(nat + ["-I", *REDIRECT], capture_output=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired) as e:  # no iptables: the dashboard is still on :PORT
+        print("Port 80 redirect:", e, flush=True)
+
+
 def firewall(on):  # only while the AP is up: in WiFi client mode wlan0 is the user's normal network
+    redirect80(on)
     for cmd in ("iptables", "ip6tables"):
         for r in fw_rules():
             rule = r + ["-m", "comment", "--comment", "smarthub-ap", "-j", "DROP"]
@@ -1057,6 +1079,7 @@ load();sysload();setInterval(()=>{if(!document.hidden)load()},10000);  // no pol
 def selftest():
     assert ipv4_args({"mode": "dhcp"}) == ["ipv4.method", "auto"]
     assert fw_rules()[0][-1] == "%d,53" % PORT and all(r[1:3] == ["-i", "wlan0"] for r in fw_rules())
+    assert PORT == 80 or (REDIRECT[REDIRECT.index("--dport") + 1] == "80" and REDIRECT[-1] == str(PORT) and BEAVER_PORT == 80)
     assert ipv4_args({"mode": "static", "ip": "192.168.1.50", "gateway": "192.168.1.1", "dns": "8.8.8.8, 1.1.1.1"}) == \
         ["ipv4.method", "manual", "ipv4.addresses", "192.168.1.50/24", "ipv4.gateway", "192.168.1.1", "ipv4.dns", "8.8.8.8,1.1.1.1"]
     for bad in ("999.1.1.1", "abc", "1.2.3.4/40", ""):

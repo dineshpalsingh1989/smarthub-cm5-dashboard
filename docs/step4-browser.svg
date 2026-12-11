@@ -8,7 +8,7 @@
   <path d="M92 36a12 12 0 0 1 12 -12h422a12 12 0 0 1 12 12v32h-446z" fill="#e9edf2"/>
   <circle cx="110" cy="46" r="6" fill="#ff5f57"/><circle cx="128" cy="46" r="6" fill="#febc2e"/><circle cx="146" cy="46" r="6" fill="#28c840"/>
   <rect x="166" y="34" width="360" height="26" rx="13" fill="#fff" stroke="#1E9AD6" stroke-width="2.5"/>
-  <text x="182" y="52" font-size="15" font-family="Consolas,Menlo,monospace" fill="#777">http://<tspan font-weight="700" fill="#0B5E92">192.168.4.1:8080</tspan></text>
+  <text x="182" y="52" font-size="15" font-family="Consolas,Menlo,monospace" fill="#777">http://<tspan font-weight="700" fill="#0B5E92">192.168.4.1</tspan></text>
   <rect x="390" y="39" width="2" height="16" fill="#1d2330"><animate attributeName="opacity" values="1;0;1" dur="1s" repeatCount="indefinite"/></rect>
   <!-- pointer cursor -->
   <path d="M470 50l0 26l7 -7l5 11l5 -2l-5 -11l10 0z" fill="#fff" stroke="#1d2330" stroke-width="2" stroke-linejoin="round"/>
@@ -42,7 +42,7 @@
   <text x="584" y="52" font-size="17" font-weight="800" fill="#1d2330">Open a browser</text>
   <text x="584" y="76" font-size="13" fill="#444">Type the address the</text>
   <text x="584" y="94" font-size="13" fill="#444">installer printed:</text>
-  <text x="584" y="124" font-size="18" font-weight="800" fill="#0B5E92" font-family="Consolas,Menlo,monospace">192.168.4.1:8080</text>
+  <text x="584" y="124" font-size="18" font-weight="800" fill="#0B5E92" font-family="Consolas,Menlo,monospace">192.168.4.1</text>
   <text x="584" y="150" font-size="12" fill="#777">just 192.168.4.1 if</text>
   <text x="584" y="167" font-size="12" fill="#777">port 80 was free</text>
 

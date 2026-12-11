@@ -14,12 +14,12 @@ DATA = {
                               {"name": "node-red", "state": "exited", "status": "Exited (0) 2 days ago", "image": "nodered/node-red"}],
                "usb": [{"port": "USB 3.0 port 1", "name": "Ultra USB 3.0", "maker": "SanDisk", "id": "0781:5581", "speed": "5000 Mb/s"},
                        {"port": "USB 2.0 / mini PCIe (hub port 2)", "name": "USB-Serial", "maker": "FTDI", "id": "0403:6001", "speed": "12 Mb/s"}],
-               "options": dict(s.DEFAULTS), "beaver": {"installed": True, "busy": False, "msg": "", "port": 9080}},
+               "options": dict(s.DEFAULTS), "beaver": {"installed": True, "busy": False, "msg": "", "port": 80}},
     "scan": [{"ssid": "Factory-WiFi", "signal": 82, "security": "WPA2"}, {"ssid": "Office", "signal": 64, "security": "WPA2 WPA3"},
              {"ssid": "Guest", "signal": 40, "security": ""}],
     "internet": {"via": "eth0"},
     "logs": {"log": "2026-12-09T09:12:03+08:00 smarthub python3[812]: SmartHub AP dashboard running - hold USER button 5 s to toggle AP\n"
-                    "2026-12-09T09:40:11+08:00 smarthub python3[812]: Dashboard open on http://192.168.4.1:80"},
+                    "2026-12-09T09:40:11+08:00 smarthub python3[812]: Dashboard open on http://192.168.4.1:8080"},
     "report": {"title": "SmartHub problem: 1000000012345678", "url": "https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues/new",
                "body": "**What went wrong?** (write here)\n\n\n| | |\n|---|---|\n| Serial | `1000000012345678` |\n"
                        "| Product | IRIV-SH5-W432 |\n| Dashboard | %s |" % s.VERSION},

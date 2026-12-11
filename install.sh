@@ -42,6 +42,29 @@ beaver_installed() {  # "created" = an earlier start failed (port busy): not rea
   docker ps -a --format '{{.Names}} {{.Image}} {{.State}}' 2>/dev/null | grep -v ' created$' | grep -Eq "^beaver-iot | $BEAVER_IMAGE"
 }
 
+beaver_run() {  # $1 = web port, $2 = image. Same settings as the dashboard's Install button, so it recognises it
+  docker run -d --name beaver-iot --restart unless-stopped -v /var/lib/beaver-iot:/root \
+    -p "$1:80" -p 1883:1883 "$2" >/dev/null
+}
+
+move_beaver() {  # V2.0 before 11 Dec 2026 put Beaver IoT on 9080; it now gets port 80. Data stays in /var/lib/beaver-iot
+  local img
+  [ "$1" = 80 ] && docker port beaver-iot 80/tcp 2>/dev/null | grep -q ':9080$' || return 0
+  [ -z "$(ss -Hltn 'sport = :80')" ] || { info "Beaver IoT stays on port 9080: port 80 is used by another app"; return 0; }
+  if [ "$BEAVER" = ask ]; then
+    ask_yn "Beaver IoT is on port 9080. Move it to port 80 (its data is kept)?" || { info "Beaver IoT stays on port 9080"; return 0; }
+  elif [ "$BEAVER" != yes ]; then
+    return 0
+  fi
+  img=$(docker inspect -f '{{.Config.Image}}' beaver-iot) && docker rm -f beaver-iot >/dev/null || return 0
+  if beaver_run 80 "$img"; then
+    ok "Beaver IoT moved to port 80: http://<SmartHub LAN IP>, MQTT port 1883"
+  else
+    docker rm -f beaver-iot >/dev/null 2>&1; beaver_run 9080 "$img" || true
+    info "Beaver IoT could not start on port 80 - left on port 9080"
+  fi
+}
+
 beaver() {  # step 4: never fails the install - the dashboard is already running
   local bport=$1
   echo "== 4/4 Beaver IoT =="
@@ -55,7 +78,8 @@ beaver() {  # step 4: never fails the install - the dashboard is already running
     ok "Docker installed"
   fi
   if beaver_installed; then
-    ok "Beaver IoT already installed"; return 0
+    ok "Beaver IoT already installed"
+    move_beaver "$bport"; return 0
   fi
   if [ "$BEAVER" = ask ]; then
     ask_yn "Beaver IoT is not installed. Install it now?" && BEAVER=yes
@@ -67,10 +91,8 @@ beaver() {  # step 4: never fails the install - the dashboard is already running
     curl -fL "$BEAVER_TAR" -o "$tmp/beaver-iot.tar.gz" && docker load -i "$tmp/beaver-iot.tar.gz" \
       || { info "Beaver IoT download failed - check internet, or install it later from the dashboard (USB pendrive)"; return 0; }
   fi
-  # same settings as the dashboard's Install button, so the dashboard recognises it
   docker rm -f beaver-iot >/dev/null 2>&1 || true  # leftover from a failed start would block the name
-  if docker run -d --name beaver-iot --restart unless-stopped -v /var/lib/beaver-iot:/root \
-       -p "$bport:80" -p 1883:1883 "$BEAVER_IMAGE" >/dev/null; then
+  if beaver_run "$bport" "$BEAVER_IMAGE"; then
     ok "Beaver IoT running: http://<SmartHub LAN IP>$([ "$bport" = 80 ] || echo ":$bport"), MQTT port 1883"
   else
     docker rm -f beaver-iot >/dev/null 2>&1 || true  # else it looks installed but never runs
@@ -153,13 +175,13 @@ main() {  # wrapped so a half-downloaded script never runs
   ok "$(grep -o 'Dashboard V[0-9.a-z-]*' "$tmp/smarthub_ap.py") self-tested"
 
   echo "== 3/4 Installing =="
-  systemctl stop smarthub-ap 2>/dev/null || true  # so our own old copy doesn't count as "port 80 busy"
-  local port=80
-  [ "$IMAGE" = 1 ] || for port in 80 8080 8081 8088 8888; do  # first free one (an image has nothing else running)
+  systemctl stop smarthub-ap 2>/dev/null || true  # so our own old copy doesn't count as "port busy"
+  local port=8080  # port 80 is Beaver IoT's; the hotspot's port 80 is redirected to the dashboard
+  [ "$IMAGE" = 1 ] || for port in 8080 8081 8088 8888; do  # first free one (an image has nothing else running)
     [ -z "$(ss -Hltn "sport = :$port")" ] && break
   done
-  [ -z "$(ss -Hltn "sport = :$port")" ] || echo "  [WARN] Ports 80, 8080, 8081, 8088 and 8888 are all in use - dashboard may not open"
-  [ "$port" = 80 ] || info "Port 80 is used by another app (e.g. Beaver-IoT) - using $port"
+  [ -z "$(ss -Hltn "sport = :$port")" ] || echo "  [WARN] Ports 8080, 8081, 8088 and 8888 are all in use - dashboard may not open"
+  [ "$port" = 8080 ] || info "Port 8080 is used by another app - dashboard uses $port"
   mkdir -p "$DIR"
   install -m 644 "$tmp/smarthub_ap.py" "$tmp/logo.webp" "$DIR/"
   cat >/etc/systemd/system/smarthub-ap.service <<EOF
@@ -194,7 +216,7 @@ EOF
   systemctl restart smarthub-ap
   sleep 2
   systemctl is-active -q smarthub-ap || { journalctl -u smarthub-ap -n 20 --no-pager; echo "Service failed to start (log above)"; exit 1; }
-  local url="http://192.168.4.1"; [ "$port" = 80 ] || url="$url:$port"
+  local url="http://192.168.4.1"; command -v iptables >/dev/null || url="$url:$port"  # iptables redirects port 80
   ok "Service running"
   [ "$SKIPPED" = 0 ] || echo "  [WARN] Installed with skipped checks - button, LED, buzzer or hotspot may not work on this board"
   beaver "$([ "$port" = 80 ] && echo 9080 || echo 80)"  # same rule as BEAVER_PORT in smarthub_ap.py
