@@ -45,7 +45,7 @@
 | 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
 | 👁 | Show/Hide button on password boxes | Network tab |
 | 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
-| 📦 | Installer asks "Install Beaver IoT now? [y/N]" if it's missing | Install |
+| 📦 | Installer shows the CYTRON SMARTHUB V2.0 banner, checks Docker and Beaver IoT first, and asks "Install Beaver IoT now? [y/n]" if it's missing, waiting for y or n | Install |
 | 🔑 | Dashboard password (optional): people on the hotspot must log in | Network tab |
 | 🏷️ | Serial number of each SmartHub (unique, from the CM5 chip) | System tab |
 | 🆘 | Report a problem: ready-made GitHub issue with serial, versions and log | System tab |
@@ -305,7 +305,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
 | USER button (GPIO4) | Button wired and not pressed |
 | Buzzer (GPIO19) + LED0 (GPIO20) | **You hear a beep and see LED0 blink** |
 | WiFi supports AP mode | The hotspot can start |
-| Docker *(optional)* | If Docker is missing, it still installs. The dashboard's Docker section says *"Docker is not installed"* |
+| Docker and Beaver IoT *(optional)* | Shows whether Docker and Beaver IoT are installed. If not, you are asked at step 4; the dashboard installs either way |
 
 **If a check fails**, the installer asks before going further:
 
@@ -322,16 +322,16 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   ```
 - Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open, for example `http://192.168.4.1:8080`. **Write it down.**
 
-**Beaver IoT (V2.0 beta installer).** After the dashboard is installed, the installer checks for Beaver IoT:
+**Beaver IoT (V2.0 beta installer).** The installer starts with the `/////////////// CYTRON SMARTHUB V2.0 ///////////////` banner and already shows in step 1 whether Docker and Beaver IoT are installed. After the dashboard is installed (step 4), it asks about anything missing and **waits for your answer**: type **`y`** (yes) or **`n`** (no). Pressing Enter alone asks again.
 
 - Already installed: `[OK] Beaver IoT already installed`. Nothing changes.
 - Not installed: it asks
   ```
-  Beaver IoT is not installed. Install it now? [y/N]
+  Beaver IoT is not installed. Install it now? [y/n]
   ```
-  Press **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Press **Enter** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
-- Docker not installed: it asks *"Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/N]"*. **`y`** installs Docker first (a few minutes), then Beaver IoT.
-- Without being asked, for example in a script: add `--beaver` (install it) or `--no-beaver` (skip it):
+  Type **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Type **`n`** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
+- Docker not installed: it asks *"Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/n]"*. **`y`** installs Docker first (a few minutes), then Beaver IoT.
+- With no keyboard (for example in a script) the answer is no, so the installer never hangs. To install without being asked, add `--beaver` (install it) or `--no-beaver` (skip it):
   ```bash
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/beta/install.sh | sudo bash -s -- --beaver
   ```

@@ -28,26 +28,37 @@ ask_skip() {  # hardware/board check failed: let the user decide (or --force) in
   SKIPPED=1
 }
 
+ask_yn() {  # yes/no question: waits until y or n is typed (Enter alone asks again). No terminal: counts as no
+  local a=""
+  (exec </dev/tty) 2>/dev/null || return 1
+  while true; do
+    read -r -p "         $1 [y/n] " a </dev/tty || return 1
+    case $a in [yY] | [yY][eE][sS]) return 0 ;; [nN] | [nN][oO]) return 1 ;; esac
+    echo "         Please type y (yes) or n (no)."
+  done
+}
+
+beaver_installed() {  # "created" = an earlier start failed (port busy): not really installed
+  docker ps -a --format '{{.Names}} {{.Image}} {{.State}}' 2>/dev/null | grep -v ' created$' | grep -Eq "^beaver-iot | $BEAVER_IMAGE"
+}
+
 beaver() {  # step 4: never fails the install - the dashboard is already running
-  local bport=$1 a=""
+  local bport=$1
   echo "== 4/4 Beaver IoT =="
   if ! command -v docker >/dev/null; then
-    if [ "$BEAVER" = ask ] && (exec </dev/tty) 2>/dev/null; then
-      read -r -p "         Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/N] " a </dev/tty || a=""
-      [[ $a == [yY]* ]] && BEAVER=yes || BEAVER=no
+    if [ "$BEAVER" = ask ]; then
+      ask_yn "Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now?" && BEAVER=yes || BEAVER=no
     fi
     [ "$BEAVER" = yes ] || { info "Docker not installed - Beaver IoT skipped (re-run with --beaver to install both)"; return 0; }
     info "Installing Docker (a few minutes)..."
     curl -fsSL https://get.docker.com | sh >/dev/null 2>&1 && command -v docker >/dev/null       || { info "Docker install failed - check internet, then re-run with --beaver"; return 0; }
     ok "Docker installed"
   fi
-  # "created" = an earlier start failed (port busy): not really installed
-  if docker ps -a --format '{{.Names}} {{.Image}} {{.State}}' 2>/dev/null | grep -v ' created$' | grep -Eq "^beaver-iot | $BEAVER_IMAGE"; then
+  if beaver_installed; then
     ok "Beaver IoT already installed"; return 0
   fi
-  if [ "$BEAVER" = ask ] && (exec </dev/tty) 2>/dev/null; then
-    read -r -p "         Beaver IoT is not installed. Install it now? [y/N] " a </dev/tty || a=""
-    [[ $a == [yY]* ]] && BEAVER=yes
+  if [ "$BEAVER" = ask ]; then
+    ask_yn "Beaver IoT is not installed. Install it now?" && BEAVER=yes
   fi
   [ "$BEAVER" = yes ] || { info "Beaver IoT not installed (you can install it later from the dashboard: Devices tab)"; return 0; }
   info "Downloading Beaver IoT (about 550 MB, a few minutes)..."
@@ -86,7 +97,7 @@ main() {  # wrapped so a half-downloaded script never runs
   [ "$(id -u)" = 0 ] || { echo "Run with sudo:  curl -fsSL $REPO/install.sh | sudo bash"; exit 1; }
 
   echo
-  echo "/////////////// CYTRON SMARTHUB ///////////////"
+  echo "/////////////// CYTRON SMARTHUB V2.0 ///////////////"
   echo
   echo "== 1/4 Checking device (nothing is changed yet) =="
   if [ "$IMAGE" = 1 ]; then
@@ -116,7 +127,13 @@ main() {  # wrapped so a half-downloaded script never runs
     else  # unknown board: don't drive its pins
       info "Buzzer/LED test skipped because a board check was skipped"
     fi
-    command -v docker >/dev/null && ok "Docker found" || info "Docker not installed (optional) - dashboard will say so"
+    if ! command -v docker >/dev/null; then
+      info "Docker not installed - you will be asked at step 4 (Beaver IoT needs it)"
+    elif beaver_installed; then
+      ok "Docker found, Beaver IoT installed"
+    else
+      ok "Docker found"; info "Beaver IoT not installed - you will be asked at step 4"
+    fi
   fi
 
   local tmp; tmp=$(mktemp -d)
