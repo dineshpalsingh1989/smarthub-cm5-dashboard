@@ -31,7 +31,7 @@
 | 👆 | Tap a tile to jump to its card; Hardware tile names the problem | Whole page |
 | 👁 | Show/Hide button on password boxes | Network tab |
 | 🦫 | Beaver IoT card shows its web address and MQTT broker on your LAN IP | Devices tab |
-| 📦 | Installer asks "Install Beaver IoT now? [y/N]" if it's missing | Install |
+| 📦 | Installer shows the CYTRON SMARTHUB V2.0 banner, checks Docker and Beaver IoT first, and asks "Install Beaver IoT now? [y/n]" if it's missing, waiting for y or n | Install |
 | 🔑 | Dashboard password (optional): people on the hotspot must log in | Network tab |
 | 🏷️ | Serial number of each SmartHub (unique, from the CM5 chip) | System tab |
 | 🆘 | Report a problem: ready-made GitHub issue with serial, versions and log | System tab |
@@ -202,6 +202,52 @@ IRIV SmartHub CM5 **IRIV-SH5-W216** (Compute Module 5 Rev 1.0, 2 GB RAM, 16 GB e
 
 Found and fixed during this test: the USER button did nothing on trixie (newer GPIO library); Beaver IoT / MQTT stayed reachable from the hotspot when Docker was installed while the hotspot was on; *Report a problem* included IP addresses from the log lines.
 
+### Stress test (10 Dec 2026)
+
+Same board (IRIV-SH5-W216, 2 GB RAM, trixie), dashboard V2.0-beta, Beaver IoT running the whole time. About 20 minutes and ~4,000 dashboard requests: **no crash, no failed request, no memory leak, no thermal throttling.**
+
+| Test | Result |
+|---|---|
+| Dashboard, 10 busy users for 2 min | ✅ 1,511 requests, 0 errors · status 0.2 s typical, 0.7 s worst |
+| Dashboard, 30 busy users for 2 min | ✅ 2,187 requests, 0 errors · status 1.4 s typical, 2.9 s worst |
+| Memory leak | ✅ none: 32 → 36 MB under load, then steady |
+| All 4 CPU cores at 100 % for 10 min | ✅ max **56.5 °C**, stayed at **2.4 GHz**, no throttling or under-voltage |
+| Dashboard while the CPU is maxed | ✅ status 0.23–0.26 s, same as idle |
+| Hotspot auto-off | ✅ off after 15 min with no phone connected |
+
+A *busy user* sends a request every 0.2–1 s; the page itself refreshes every 10 s, so 30 busy users is about 6× heavier than 30 real phones.
+
+**Memory is the limit on 2 GB units with Beaver IoT:** Beaver's Java uses about 816 MB, leaving 70–250 MB free. CPU and heat have plenty of headroom. For Beaver IoT plus other containers, choose a 4 GB or 8 GB SmartHub. Full results: [issue #2](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues/2#issuecomment-7574269036).
+
+### Hotspot test (11 Dec 2026)
+
+Same board, Beaver IoT running. A Windows laptop joined `smarthub` like a user after each USER button press (the 5 s hold simulated on GPIO4).
+
+| Test | Result |
+|---|---|
+| USER button, 10 rounds: `http://192.168.4.1` opens the **SmartHub Dashboard, never Beaver IoT** | ✅ 10 / 10 |
+| Same, again with the WPA2 fix below | ✅ 6 / 6 rounds where the laptop joined |
+| Beaver IoT 9080, MQTT 1883, other apps, SSH 22 from the hotspot | ✅ blocked in every round |
+| Wrong address (Host header) on 192.168.4.1 | ✅ refused (403) |
+| Dashboard listens only on `192.168.4.1:80`, nothing on the LAN while the hotspot is on | ✅ |
+| Hotspot off: port 80 freed, firewall removed, WiFi back on the office network, Beaver IoT on the LAN | ✅ every round, under 12 s |
+| Hotspot device gets no internet (sharing off) | ✅ no gateway |
+| Auto-off with nobody connected | ✅ |
+| Laptop stays on the hotspot 6 min while Beaver IoT is restarted from the dashboard | ✅ with WPA2: 1 failed check of 125 (before: 102 of 134) |
+
+**Found and fixed: hotspot devices kept dropping off** (seen after pressing *Restart* on a Docker container). The cause was not Docker: NetworkManager also offered **WPA3**, and devices on WPA3 kept dropping off the CM5's hotspot. The hotspot is now **WPA2 only**. SmartHubs with an older hotspot profile are switched to WPA2 the next time the hotspot turns on.
+
+### Not yet confirmed on real hardware
+
+- **Holding USER a full 15 s** (3 beeps, network reset).
+- **Port labels.** That "USB 3.0 port 1/2" and "hub port N" match the physical ports. Plug a device into each port, one at a time, to check.
+- **Date and time** set from a phone with no internet, and the RTC keeping it after a power cut.
+- **Report a problem** opens GitHub from a phone (switching to mobile data) with the text filled in.
+- **Beaver port busy:** with Mosquitto on 1883, *Install Beaver IoT* says the port is in use.
+- **Raspberry Pi OS bookworm:** the USER button still works with the older GPIO library.
+
+Please report anything odd on [GitHub Issues](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues).
+
 ---
 
 Set up your **IRIV SmartHub CM5** network with just a phone. Hold one button and the SmartHub makes its own WiFi hotspot. Open a web page and choose Ethernet or WiFi settings. No keyboard, screen or app needed.
@@ -231,6 +277,17 @@ ps -o %cpu,rss,etime -p $(systemctl show smarthub-ap -p MainPID --value)   # CPU
 
 ---
 
+## Ready image (Raspberry Pi OS trixie + dashboard)
+
+No terminal needed: the [V2.0 beta release](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/releases/tag/v2.0-beta) has the ready image **`smarthub-cm5-v2.0-beta.img.xz`**, the official Raspberry Pi OS trixie (64-bit, with desktop) with this dashboard already installed. Nothing else of Raspberry Pi OS is changed.
+
+1. Put the SmartHub's CM5 eMMC in USB boot mode and connect it to your PC (`rpiboot`, as for any CM5).
+2. In **Raspberry Pi Imager**: *Choose OS → Use custom* → pick the `.img.xz`. You may set user, WiFi and SSH in Imager's settings.
+3. Boot the SmartHub. Without Imager settings, the desktop asks you to create a user on the first boot (keyboard + screen).
+4. The dashboard already runs: go on with [Step 2](#step-2--hold-the-user-button-for-5-seconds). Beaver IoT is not in the image: install it from the dashboard (**Devices** tab).
+
+Check the download with the `.sha256` file next to it. `cat /etc/smarthub-image` on the SmartHub shows which dashboard and Raspberry Pi OS it was built from. The image is rebuilt from the newest Raspberry Pi OS by the [image workflow](.github/workflows/image.yml).
+
 ## Step 1 · Install
 
 <p align="center"><img src="docs/step1-install.svg" alt="Run the install command; every check shows OK" width="760"></p>
@@ -251,7 +308,7 @@ The installer **checks your SmartHub before changing anything**. Each check prin
 | USER button (GPIO4) | Button wired and not pressed |
 | Buzzer (GPIO19) + LED0 (GPIO20) | **You hear a beep and see LED0 blink** |
 | WiFi supports AP mode | The hotspot can start |
-| Docker *(optional)* | If Docker is missing, it still installs. The dashboard's Docker section says *"Docker is not installed"* |
+| Docker and Beaver IoT *(optional)* | Shows whether Docker and Beaver IoT are installed. If not, you are asked at step 4; the dashboard installs either way |
 
 **If a check fails**, the installer asks before going further:
 
@@ -268,16 +325,16 @@ The installer **checks your SmartHub before changing anything**. Each check prin
   ```
 - Missing **software** (NetworkManager, gpiozero, libgpiod) can't be skipped, because the dashboard can't run without it. The installer tells you the `apt install` command to fix it. At the end it prints the address to open, for example `http://192.168.4.1:8080`. **Write it down.**
 
-**Beaver IoT.** After the dashboard is installed, the installer checks for Beaver IoT:
+**Beaver IoT.** The installer starts with the `/////////////// CYTRON SMARTHUB V2.0 ///////////////` banner and already shows in step 1 whether Docker and Beaver IoT are installed. After the dashboard is installed (step 4), it asks about anything missing and **waits for your answer**: type **`y`** (yes) or **`n`** (no). Pressing Enter alone asks again.
 
 - Already installed: `[OK] Beaver IoT already installed`. Nothing changes.
 - Not installed: it asks
   ```
-  Beaver IoT is not installed. Install it now? [y/N]
+  Beaver IoT is not installed. Install it now? [y/n]
   ```
-  Press **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Press **Enter** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
-- Docker not installed: it asks *"Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/N]"*. **`y`** installs Docker first (a few minutes), then Beaver IoT.
-- Without being asked, for example in a script: add `--beaver` (install it) or `--no-beaver` (skip it):
+  Type **`y`** to download and start it (about 550 MB, a few minutes). It tries Docker Hub first, then the copy on this GitHub page. Type **`n`** to skip; you can still install it later from the dashboard (**Devices → Beaver IoT**, internet or USB pendrive).
+- Docker not installed: it asks *"Beaver IoT needs Docker, which is not installed. Install Docker + Beaver IoT now? [y/n]"*. **`y`** installs Docker first (a few minutes), then Beaver IoT.
+- With no keyboard (for example in a script) the answer is no, so the installer never hangs. To install without being asked, add `--beaver` (install it) or `--no-beaver` (skip it):
   ```bash
   curl -fsSL https://raw.githubusercontent.com/dineshpalsingh1989/smarthub-cm5-dashboard/main/install.sh | sudo bash -s -- --beaver
   ```
@@ -442,6 +499,7 @@ Run the same install line again, or download the newest package from [Releases](
 | Can't see `smarthub` WiFi | Wait 10 s after the beep. Check LED0 is flashing |
 | Page doesn't open | Use the exact address from the installer, with `:8080` if it printed that |
 | Wrong page opens (e.g. Beaver-IoT) | Add `:8080` to the address |
+| Phone or laptop keeps dropping off the hotspot | Update the dashboard: V2.0 uses WPA2 only. Forget the `smarthub` WiFi on the phone and join again |
 | Page still doesn't open | You are not on the `smarthub` WiFi, or the hotspot is off. Hold USER 5 s, wait for the beep, join `smarthub`, then open the address again |
 | Hotspot turned off by itself | Auto-off: nobody was connected for 15 min. Hold USER 5 s to turn it on again, or change it in **Safety options** |
 | "Beaver IoT install failed: it could not start" | Another app uses port 9080 or 1883 (MQTT), often Mosquitto: `sudo ss -ltnp \| grep -E ':(9080\|1883)'`. Stop it, then press Install again |

@@ -145,14 +145,18 @@ def ap_active():
     return "activated" in nm("-g", "GENERAL.STATE", "con", "show", AP, check=False)
 
 
+WPA2_ONLY = ("wifi-sec.pmf", "disable")  # else NM also offers WPA3 (SAE), and hotspot devices on WPA3 keep dropping (CM5 WiFi, tested 11 Dec 2026)
+
+
 def ensure_ap():
     if nm("-g", "connection.id", "con", "show", AP, check=False).strip():
+        nm("con", "modify", AP, *WPA2_ONLY)  # profiles made by older versions offered WPA3 too
         return
     nm("con", "add", "type", "wifi", "ifname", "wlan0", "con-name", AP, "autoconnect", "no",
        "ssid", "smarthub", "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg",
        "ipv4.method", "shared", "ipv4.addresses", "192.168.4.1/24",  # shared = NM runs DHCP for clients
        "wifi-sec.key-mgmt", "wpa-psk", "wifi-sec.psk", "smarthub1",
-       "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp")
+       "wifi-sec.proto", "rsn", "wifi-sec.pairwise", "ccmp", "wifi-sec.group", "ccmp", *WPA2_ONLY)
 
 
 def ap_on():
@@ -855,22 +859,23 @@ header{background:var(--card);border-bottom:1px solid var(--line);position:stick
 .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--amber2);color:var(--amber);white-space:nowrap}
 nav{max-width:760px;margin:0 auto;padding:4px 16px 10px;display:flex;gap:6px}
 nav button{flex:1;padding:8px 4px;border:0;border-radius:8px;background:transparent;color:var(--mute);font:inherit;font-weight:600;cursor:pointer}
-nav button.on{background:var(--blue2);color:var(--blue)}
+nav button.on{background:var(--blue2);color:var(--blue)}nav button:not(.on):hover{color:var(--ink)}
 main{max-width:760px;margin:0 auto;padding:14px 16px 28px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:14px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;min-width:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.tile:hover{border-color:var(--blue)}
-.tile .k{font-size:12px;color:var(--mute);display:flex;align-items:center;gap:6px}
-.tile .v{font-size:16px;font-weight:700;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin-bottom:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px;min-width:0;font:inherit;color:inherit;text-align:left;cursor:pointer;box-shadow:0 1px 2px #0000000a;transition:border-color .15s,transform .15s}.tile:hover{border-color:var(--blue);transform:translateY(-1px)}
+.tile .k{font-size:11.5px;white-space:nowrap;overflow:hidden;color:var(--mute);display:flex;align-items:center;gap:6px}
+.tile .v{font-size:14.5px;font-weight:700;margin-top:3px;line-height:1.25;overflow-wrap:anywhere}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--line);display:inline-block;flex:none}
 .dot.g{background:var(--green)}.dot.r{background:var(--red)}.dot.a{background:var(--amber)}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;scroll-margin-top:110px}
-.card h2{font-size:15px;margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:12px;scroll-margin-top:110px;box-shadow:0 1px 3px #0000000d;break-inside:avoid}
+.card h2{font-size:16px;margin:0 0 10px;display:flex;justify-content:space-between;align-items:center}
 label{display:block;margin:10px 0 4px;font-size:13px;color:var(--mute)}
 input,select{width:100%;padding:10px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
 input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .btn{width:100%;margin-top:12px;padding:11px;border:0;border-radius:8px;background:var(--blue);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .btn.red{background:var(--red)}.btn.out{background:transparent;color:var(--red);border:1.5px solid var(--red);margin-top:22px}
 .pw{position:relative}.pw input{padding-right:64px}.pw button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--blue);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:6px 8px}.btn.ghost{background:var(--blue2);color:var(--blue)}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(1px)}
 .btn.sm{width:auto;padding:6px 12px;margin:8px 6px 0 0;font-size:13px}
 .seg{display:flex;background:var(--bg);border-radius:8px;padding:3px}
 .seg button{flex:1;border:0;background:transparent;padding:8px;border-radius:6px;font:inherit;color:var(--mute);cursor:pointer}
@@ -886,6 +891,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--blue);outl
 #toast{position:fixed;left:50%;bottom:18px;transform:translate(-50%,30px);opacity:0;transition:.25s;background:var(--ink);color:var(--card);padding:10px 16px;border-radius:10px;font-size:14px;max-width:90%;z-index:3}
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.err{background:var(--red);color:#fff}
 footer{text-align:center;font-size:12px;color:var(--mute);padding:4px 16px 20px}
+@media(min-width:1000px){.top,nav,main{max-width:1120px}[data-tab]{columns:2;column-gap:12px}.tiles{grid-template-columns:repeat(7,1fr)}}
 [hidden]{display:none!important}
 .locked nav,.locked main>:not(#login),body:not(.locked) #login{display:none!important}
 pre.log{font-size:11.5px;max-height:320px;overflow:auto;background:var(--bg);padding:10px;border-radius:8px;white-space:pre-wrap;word-break:break-all}
@@ -1000,7 +1006,7 @@ function tiles(){const dv=n=>(S.devices||[]).find(x=>x.device==n)||{},e=dv('eth0
     tile('WiFi',hot?'Hotspot':ip(w)||w.state||'off',hot?'a':ip(w)?'g':'',['net','#wifi']),
     tile('USB devices',String((S.usb||[]).length),(S.usb||[]).length?'g':'',['dev','#usb']),
     tile('Docker',S.docker_error?'not available':run+' of '+cs.length+' running',S.docker_error?'':bad?'r':'g',['dev','#docker']),
-    tile('CPU temperature',t?t.detail:'...',t?(t.ok?'g':'r'):'',['sys','#hw']),
+    tile('CPU temp',t?t.detail:'...',t?(t.ok?'g':'r'):'',['sys','#hw']),
     tile('Hardware',Y?(iss==1?bad1[0].name:iss?iss+' issues':'All OK'):'...',Y?(iss?'r':'g'):'',['sys','#hw']))}  // 1 issue: say which
 async function load(){try{S=await (await api('status')).json()}catch(e){return}
   $('#status').replaceChildren(...S.devices.map(d=>kv(d.device,d.state+(d.connection?' · '+d.connection:'')+(ip(d)?' · '+ip(d):''),
