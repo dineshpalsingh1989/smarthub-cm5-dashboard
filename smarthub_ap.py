@@ -230,20 +230,38 @@ def wlan0_is_ap():  # no subprocess, so it is cheap to poll: AP mode <=> wlan0 h
             return False
 
 
-def button_loop(on_hold, hold=5, line=None, on_long=None, long=15):
+def gpio_chip():  # the RP1 chip with GPIO4/19/20: gpiochip0 on most kernels, gpiochip15 on bookworm with kernel 6.12
+    import gpiod
+    for path in sorted(glob.glob("/dev/gpiochip*")):
+        try:
+            if hasattr(gpiod, "request_lines"):  # libgpiod v2
+                with gpiod.Chip(path) as c:
+                    label = c.get_info().label
+            else:
+                c = gpiod.Chip(path)
+                label = c.label()
+                c.close()
+        except OSError:
+            continue
+        if label == "pinctrl-rp1":
+            return path
+    return "/dev/gpiochip0"
+
+
+def button_loop(on_hold, hold=5, line=None, on_long=None, long=15, chip="/dev/gpiochip0"):
     # Kernel GPIO edge events: the thread sleeps with zero CPU until the button moves.
     # (gpiozero's Button costs ~1% CPU forever because lgpio polls for edges.)
     if line is None:
         import gpiod
         if hasattr(gpiod, "request_lines"):  # libgpiod v2 (Raspberry Pi OS trixie): wrap it in the v1 calls used below
             from gpiod.line import Bias, Direction, Edge
-            req = gpiod.request_lines("/dev/gpiochip0", consumer="smarthub", config={4: gpiod.LineSettings(
+            req = gpiod.request_lines(chip, consumer="smarthub", config={4: gpiod.LineSettings(
                 direction=Direction.INPUT, bias=Bias.PULL_UP, edge_detection=Edge.BOTH)})
             line = types.SimpleNamespace(get_value=lambda: req.get_value(4).value,
                                          event_wait=lambda sec, nsec: req.wait_edge_events(sec + nsec / 1e9),
                                          event_read_multiple=req.read_edge_events)
         else:  # libgpiod v1 (bookworm)
-            line = gpiod.Chip("gpiochip0").get_line(4)
+            line = gpiod.Chip(chip).get_line(4)
             line.request(consumer="smarthub", type=gpiod.LINE_REQ_EV_BOTH_EDGES, flags=gpiod.LINE_REQ_FLAG_BIAS_PULL_UP)
 
     def wait(t):  # block until an edge or timeout; drop queued edges, we only read the level
@@ -1269,12 +1287,21 @@ def selftest():
 def main():
     global buzzer
     from gpiozero import LED, Buzzer
+    chip = gpio_chip()
+    print("GPIO chip:", chip, flush=True)
+    if chip != "/dev/gpiochip0":
+        try:  # shortcut: gpiozero 2.0.1 ignores LGPIOFactory(chip=) and opens 0 or 4; remove once it honours chip
+            import lgpio
+            n, real_open = int(chip.rsplit("gpiochip", 1)[1]), lgpio.gpiochip_open
+            lgpio.gpiochip_open = lambda c: real_open(n if c in (0, 4) else c)
+        except ImportError:
+            pass
     buzzer = Buzzer(19)                    # active buzzer, beeps when high
     try:
         apply_internet()  # match the saved internet-sharing option (fresh install: no internet for hotspot devices)
     except OSError as e:
         print("Could not apply internet sharing option:", e, flush=True)
-    threading.Thread(target=button_loop, args=(toggle,), kwargs={"on_long": net_reset},  # USER pulls GPIO4 to GND
+    threading.Thread(target=button_loop, args=(toggle,), kwargs={"on_long": net_reset, "chip": chip},  # USER pulls GPIO4 to GND
                      daemon=True).start()
     print("SmartHub AP dashboard running - hold USER button 5 s to toggle AP", flush=True)
     ap_watch(LED(20))  # LED0 flashes + dashboard port open only while the AP is on

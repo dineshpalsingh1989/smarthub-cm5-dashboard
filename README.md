@@ -251,6 +251,15 @@ The dashboard now listens on 8080 and Beaver IoT has port 80. Same board, update
 | Docker restarted while the hotspot is on: rule stays first, dashboard still opens, Beaver back on the LAN | ✅ |
 | Hotspot off: rule removed, port 8080 closed, Beaver IoT still on port 80 | ✅ 5 / 5 |
 
+### Bookworm with kernel 6.12 (11 Dec 2026)
+
+A second SmartHub (Raspberry Pi OS **bookworm**, kernel 6.12) installed fine, but **the USER button did nothing**. On this kernel the GPIO chip with the button, LED0 and buzzer is `gpiochip15`, not `gpiochip0`. The dashboard now finds the chip by its name (`pinctrl-rp1`), so it works whatever number the kernel gives it. Every SmartHub has the same hardware (USER = GPIO4, LED0 = GPIO20, buzzer = GPIO19); only the OS and kernel differ.
+
+| Test (bookworm, kernel 6.12) | Result |
+|---|---|
+| Hold USER 5 s: hotspot on (`192.168.4.1`), dashboard open on 8080, LED0 flashing | ✅ |
+| Hold USER 5 s again: hotspot off, port 8080 closed, LED0 off | ✅ |
+
 ### Not yet confirmed on real hardware
 
 
@@ -259,7 +268,6 @@ The dashboard now listens on 8080 and Beaver IoT has port 80. Same board, update
 - **Date and time** set from a phone with no internet, and the RTC keeping it after a power cut.
 - **Report a problem:** *Copy report* works on iPhone and Android browsers.
 - **Beaver port busy:** with Mosquitto on 1883, *Install Beaver IoT* says the port is in use.
-- **Raspberry Pi OS bookworm:** the USER button still works with the older GPIO library.
 
 Please report anything odd on [GitHub Issues](https://github.com/dineshpalsingh1989/smarthub-cm5-dashboard/issues).
 
