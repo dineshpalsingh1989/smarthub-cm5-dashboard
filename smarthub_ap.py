@@ -385,8 +385,9 @@ def ipv4_args(d):
     if d.get("mode") != "static":
         return ["ipv4.method", "auto"]
     ip = d.get("ip", "").strip()
+    mask = d.get("mask", "").strip() or "24"  # 255.255.255.0 or 24; "ip/24" typed in the IP box still wins
     args = ["ipv4.method", "manual", "ipv4.addresses",
-            str(ipaddress.IPv4Interface(ip if "/" in ip else ip + "/24"))]
+            str(ipaddress.IPv4Interface(ip if "/" in ip else ip + "/" + mask))]
     if d.get("gateway", "").strip():
         args += ["ipv4.gateway", str(ipaddress.IPv4Address(d["gateway"].strip()))]
     if d.get("dns", "").strip():
@@ -1036,7 +1037,8 @@ $$('input[type=password]').forEach(i=>{const w=el('div','pw'),b=el('button',null
   b.onclick=()=>{const s=i.type=='password';i.type=s?'text':'password';b.textContent=s?'Hide':'Show'};i.replaceWith(w);w.append(i,b)});
 $$('.ipf').forEach(e=>{e.innerHTML=`<label>IP address</label><div class="seg"><button type="button" class="on" data-m="dhcp">Dynamic (DHCP)</button>
 <button type="button" data-m="static">Static</button></div><input type="hidden" name="mode" value="dhcp">
-<div class="static" hidden><label>IP address / prefix</label><input name="ip" placeholder="192.168.1.50/24">
+<div class="static" hidden><label>IP address</label><input name="ip" placeholder="192.168.1.50">
+<label>Subnet mask</label><input name="mask" value="255.255.255.0" placeholder="255.255.255.0">
 <label>Gateway</label><input name="gateway" placeholder="192.168.1.1"><label>DNS</label><input name="dns" placeholder="8.8.8.8, 1.1.1.1"></div>`;
   e.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{e.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x==b));
     e.querySelector('[name=mode]').value=b.dataset.m;e.querySelector('.static').hidden=b.dataset.m!='static'})});
@@ -1126,9 +1128,11 @@ def selftest():
     assert PORT == 80 or (REDIRECT[REDIRECT.index("--dport") + 1] == "80" and REDIRECT[-1] == str(PORT) and BEAVER_PORT == 80)
     assert ipv4_args({"mode": "static", "ip": "192.168.1.50", "gateway": "192.168.1.1", "dns": "8.8.8.8, 1.1.1.1"}) == \
         ["ipv4.method", "manual", "ipv4.addresses", "192.168.1.50/24", "ipv4.gateway", "192.168.1.1", "ipv4.dns", "8.8.8.8,1.1.1.1"]
-    for bad in ("999.1.1.1", "abc", "1.2.3.4/40", ""):
+    assert ipv4_args({"mode": "static", "ip": "10.0.0.5", "mask": "255.255.0.0"})[3] == "10.0.0.5/16"
+    assert ipv4_args({"mode": "static", "ip": "10.0.0.5/8", "mask": "255.255.0.0"})[3] == "10.0.0.5/8"
+    for bad in ({"ip": "999.1.1.1"}, {"ip": "abc"}, {"ip": "1.2.3.4/40"}, {"ip": ""}, {"ip": "1.2.3.4", "mask": "255.0.255.0"}):
         try:
-            ipv4_args({"mode": "static", "ip": bad})
+            ipv4_args({"mode": "static", **bad})
             raise AssertionError(bad)
         except ValueError:
             pass

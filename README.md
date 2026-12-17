@@ -457,7 +457,7 @@ There are two passwords. You can change both in the dashboard.
 The dashboard is mainly for **seeing and setting up the SmartHub's network** without a keyboard or screen:
 
 1. **See the IP address.** The **Ethernet** and **WiFi** tiles and the **Connections** card show the IP of **eth0** (Ethernet) and **wlan0** (WiFi), so you know where to find the SmartHub on your network.
-2. **Set up Ethernet.** Choose **Dynamic (DHCP)**, or **Static** and enter the IP / prefix, gateway and DNS. Then press **Apply**.
+2. **Set up Ethernet.** Choose **Dynamic (DHCP)**, or **Static** and enter the IP address, subnet mask, gateway and DNS. Then press **Apply**.
 3. **Connect the SmartHub to your WiFi.** Press **Search WiFi**, pick your network, enter its password, choose DHCP or Static, then press **Connect**. The SmartHub leaves the hotspot and joins your WiFi. Your phone disconnects because the board has one WiFi radio. Check the new IP in your router, or turn the hotspot on again and look at **Connections**.
 
 <details>
@@ -472,7 +472,7 @@ The dashboard is mainly for **seeing and setting up the SmartHub's network** wit
 |---|---|
 | **Tiles** (top) | Ethernet IP, Internet, WiFi, USB devices, Docker, CPU temperature, hardware issues |
 | **Network · Connections** | eth0 / wlan0 state and IP address |
-| **Network · Ethernet** | Choose **Dynamic (DHCP)** or **Static** (IP / prefix, gateway, DNS), then **Apply** |
+| **Network · Ethernet** | Choose **Dynamic (DHCP)** or **Static** (IP address, subnet mask, gateway, DNS), then **Apply** |
 | **Network · Connect to WiFi** | **Search WiFi**, pick a network, enter its password, choose DHCP or Static, then **Connect** |
 | **Network · Hotspot** | Change the hotspot name and password, or **Turn off hotspot** |
 | **Network · Safety options** | Auto-off time, network reset button, internet sharing |
